@@ -16,7 +16,6 @@ from collections import Counter
 from http import HTTPStatus
 
 from logs import log_error
-from pihole_client import PiholeError
 
 
 class ErrorCode(enum.StrEnum):
@@ -31,16 +30,19 @@ class ErrorCode(enum.StrEnum):
     UNKNOWN = "unknown"  # anything not handled where it happened: a bug, or unforeseen
 
 
-def classify(exc: PiholeError) -> ErrorCode:
-    """The `ErrorCode` a failed call to Pi-hole is reported under.
+def classify(status: int | None) -> ErrorCode:
+    """The `ErrorCode` a failed call to Pi-hole is reported under, from its HTTP status.
 
     It lives here, not in the client, because the codes are this program's
     vocabulary and the client's is HTTP's. Split them further only when one
     status has to mean different things in the two.
+
+    Args:
+        status: The status Pi-hole answered with, or None when it never answered.
     """
-    if exc.status is None:
+    if status is None:
         return ErrorCode.NETWORK
-    if exc.status in (HTTPStatus.UNAUTHORIZED, HTTPStatus.FORBIDDEN):
+    if status in (HTTPStatus.UNAUTHORIZED, HTTPStatus.FORBIDDEN):
         return ErrorCode.AUTH
     return ErrorCode.PIHOLE_API
 
@@ -106,21 +108,46 @@ class Error:
     """One thing that went wrong in a run.
 
     Attributes:
-        code: What kind of failure it was.
+        code: What kind of failure it was, in the run's vocabulary. None below
+            the entry point, such as from the Pi-hole client, which speaks HTTP.
         message: What went wrong, for the log.
+        status: The HTTP status, for a call to Pi-hole; None when it never
+            answered, or there was no call.
         fatal: True when it ended the run, False when the run went on.
         exception: The exception's class name, if there was an exception.
-        context: Where it happened, such as `method`, `route` and `status`. It
-            becomes top-level fields on the log line.
+        context: Where it happened, such as `method` and `route`. It becomes
+            top-level fields on the log line.
         backtrace: This program's frames, for a failure nothing handled.
     """
 
-    code: ErrorCode
+    code: ErrorCode | None
     message: str
+    status: int | None = None
     fatal: bool = False
     exception: str | None = None
     context: dict[str, object] = dataclasses.field(default_factory=dict)
     backtrace: list[str] | None = None
+
+
+@dataclasses.dataclass(frozen=True)
+class Result[T]:
+    """The outcome of one operation: whether it succeeded, what it produced, and what went wrong.
+
+    `ok` is said outright rather than read from `errors`, because an operation
+    can succeed with errors along the way, such as a call that worked on its
+    third attempt.
+
+    Like dry-monads' Success/Failure in Ruby: check `ok` before using `value`.
+
+    Attributes:
+        ok: True when the operation did what it was asked.
+        value: What it produced, when `ok`; None otherwise.
+        errors: What went wrong, whether or not it succeeded in the end.
+    """
+
+    ok: bool
+    value: T | None = None
+    errors: tuple[Error, ...] = ()
 
 
 @dataclasses.dataclass

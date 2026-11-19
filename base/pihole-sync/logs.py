@@ -109,11 +109,13 @@ def log_error(error, msg=None):
     """Log an `Error` at error level, with its context and its `error` object.
 
     Args:
-        error: The `results.Error` to log. Its `context` (method, path, status
-            and so on) becomes top-level fields on the line.
+        error: The `results.Error` to log. Its `status` and its `context`
+            (method, route and so on) become top-level fields on the line.
         msg: The line's message. Defaults to the error's own message.
     """
     fields = dict(error.context)
+    if error.status is not None:
+        fields["status"] = error.status
     fields.update(
         error_field(error.code, error.message, exception=error.exception, fatal=error.fatal, backtrace=error.backtrace)
     )
