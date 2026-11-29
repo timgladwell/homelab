@@ -131,26 +131,24 @@ jobs:
             'speed-limit = 1024' 'speed-time = 30' >> "$HOME/.curlrc"
 
       # Step 12 must validate with the Alloy the clusters run, which is the
-      # alloy chart's appVersion. The chart's version is a patch range, so a
-      # pin here lagged every chart patch that floated in without a PR (#537).
-      # Resolving the HelmReleases' range the way Flux does leaves one version
-      # to keep current. It can run ahead of a cluster by up to the chart's
-      # 12h fetch interval, never behind. helm is preinstalled on the runner.
+      # alloy chart's appVersion. Reading it from the chart version the
+      # HelmReleases pin leaves one version to keep current (#537). helm is
+      # preinstalled on the runner.
       - name: Resolve Alloy version from the alloy chart
         timeout-minutes: 7
         run: |
           set -euo pipefail
-          ranges=$(grep -h -A3 'chart: alloy$' \
+          versions=$(grep -h -A3 'chart: alloy$' \
               base/collector/collector.yaml base/collector/node-log-reader.yaml \
             | sed -n 's/^ *version: "\(.*\)"$/\1/p' | sort -u)
           # Two releases, one binary to validate both: they must agree.
-          if [[ $(wc -l <<< "$ranges") -ne 1 || -z "$ranges" ]]; then
-            echo "::error::alloy HelmReleases disagree on chart version: ${ranges//$'\n'/, }"
+          if [[ $(wc -l <<< "$versions") -ne 1 || -z "$versions" ]]; then
+            echo "::error::alloy HelmReleases disagree on chart version: ${versions//$'\n'/, }"
             exit 1
           fi
           # helm has no retry flag; same backoff as ~/.curlrc above.
           for delay in 1 2 4 8 16 32 64 128 fail; do
-            if app=$(helm show chart alloy --repo https://grafana.github.io/helm-charts --version "$ranges" \
+            if app=$(helm show chart alloy --repo https://grafana.github.io/helm-charts --version "$versions" \
                 | sed -n 's/^appVersion: v//p'); then
               break
             fi
@@ -158,7 +156,7 @@ jobs:
             echo "helm show chart failed, retrying in ${delay}s"
             sleep "$delay"
           done
-          echo "alloy chart $ranges deploys Alloy $app"
+          echo "alloy chart $versions deploys Alloy $app"
           echo "ALLOY_VERSION=$app" >> "$GITHUB_ENV"
 
       # For substitute.py (step 3) and chart_sources.py (step 15), at the minor

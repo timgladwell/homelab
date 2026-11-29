@@ -24,9 +24,9 @@ spec:
   chart:
     spec:
       chart: alloy
-      # A patch range like every other chart, so an Alloy minor arrives as a
-      # Renovate PR. CI validates with this range's appVersion (validate.yml).
-      version: "~1.16.0"
+      # CI validates with this chart's appVersion (validate.yml), and fails if
+      # this and the other alloy release differ.
+      version: "1.16.0"
       sourceRef:
         kind: HelmRepository
         name: grafana
