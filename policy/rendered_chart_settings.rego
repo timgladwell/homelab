@@ -1,6 +1,7 @@
 package homelab.rendered
 
 import future.keywords.if
+import future.keywords.in
 
 # Settings whose silent loss costs something, asserted against chart-rendered
 # output (validation step 15). Only that step evaluates this package: these
@@ -41,21 +42,28 @@ deny contains msg if {
 	)
 }
 
-# Alloy: each process flag appears once in the rendered args. The chart renders
-# several itself from its own values (--stability.level, --disable-reporting,
-# --storage.path, ...), so the same flag in alloy.extraArgs is a second copy
-# that wins only by coming after the chart's, and the values read as one setting
-# while the process runs another. Set the chart's value instead. This is a
-# shape rule rather than a presence rule, but it needs the rendered args too.
+# Every container: each --flag appears once in its rendered args. A chart renders
+# flags of its own and appends the values' extraArgs, so a flag in both is passed
+# twice, and what happens then depends on the program. Alloy takes the last, so
+# the values read as one setting while the process runs another. node-exporter
+# exits at start with "flag '...' cannot be repeated" (#745). Set the chart's own
+# value, or drop the copy. This is a shape rule rather than a presence rule, but
+# it needs the rendered args too. pod_spec is in privileged_image_digest.rego.
 deny contains msg if {
-	input.kind in {"DaemonSet", "StatefulSet", "Deployment"}
-	some c in input.spec.template.spec.containers
-	c.name == "alloy"
-	flags := [split(a, "=")[0] | some a in c.args; startswith(a, "--")]
+	spec := pod_spec(input)
+	some c in array.concat(object.get(spec, "containers", []), object.get(spec, "initContainers", []))
+	flags := [split(a, "=")[0] | some a in object.get(c, "args", []); startswith(a, "--")]
 	some f in {g | some g in flags}
+	not f in object.get(repeatable_flags, c.name, set())
 	count([x | some x in flags; x == f]) > 1
 	msg := sprintf(
-		"%s %q passes %s more than once — set it through the chart's own value, not alloy.extraArgs",
-		[input.kind, input.metadata.name, f],
+		"%s %q container %q passes %s more than once — set it through the chart's own value, not extraArgs",
+		[input.kind, input.metadata.name, c.name, f],
 	)
+}
+
+# Flags their program reads as a list, by container name.
+repeatable_flags := {
+	# One per DNS name on the webhook's self-signed serving certificate.
+	"cert-manager-webhook": {"--dynamic-serving-dns-names"},
 }
