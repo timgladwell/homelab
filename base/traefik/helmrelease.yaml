@@ -129,6 +129,13 @@ spec:
         publishedService:
           enabled: false
 
+    # Drop request headers whose names alias another's (X_Forwarded_For for
+    # X-Forwarded-For), so a client can't set one that a backend reads as a
+    # header Traefik manages. Every header name with a character other than a
+    # letter, digit or dash is dropped, legitimate ones included.
+    global:
+      aliasHeadersStrategy: delete
+
     additionalArguments:
       - "--api.insecure=true"  # Enable dashboard API (internal network only)
       - "--providers.kubernetesingress.ingressclass=traefik"
