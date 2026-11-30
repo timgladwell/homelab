@@ -30,11 +30,12 @@ jobs:
 
       # Same as Validate's step of this name, which explains it and the
       # timeout-minutes on Setup flate: flate's download is curl, and GitHub
-      # release downloads intermittently 504 or hang. Keep the two in step.
+      # release downloads intermittently 504, 618 or hang. Keep the two in step.
       - name: Retry transient download failures
         run: |
-          printf '%s\n' 'retry = 9' 'retry-max-time = 300' 'connect-timeout = 10' \
-            'speed-limit = 1024' 'speed-time = 30' >> "$HOME/.curlrc"
+          printf '%s\n' 'retry = 9' 'retry-all-errors' 'retry-max-time = 300' 'connect-timeout = 10' \
+            'speed-limit = 1024' 'speed-time = 30' \
+            'write-out = "%{stderr}%{http_code} %{url}\n"' >> "$HOME/.curlrc"
 
       # Same pin and cache as Validate. `base` is exported as FLATE_BASE, which
       # the script unsets: it diffs two prepared checkouts with -P instead.
