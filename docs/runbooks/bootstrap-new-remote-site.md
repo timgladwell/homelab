@@ -36,11 +36,11 @@ If this is a brand-new device (not just a Flux re-bootstrap on existing hardware
    age-keygen -y <site>.agekey   # prints the public key
    ```
 
-3. **Add a creation rule to `.sops.yaml`** for `^sites/<site>/.*secret\.sops\.yaml$` with the public key from step 2 — copy Eastbank's rule. Same PR as step 1.
+3. **Add a creation rule to `.sops.yaml`** for `^sites/<site>/.*secret\.sops\.yaml$` with the public key from step 2 — copy Eastbank's rule — and add the same public key to the last rule, which covers the secrets in `base/`. Same PR as step 1.
 
-4. **Re-key the copied secrets to this site, then set its real values.** Every secret is scoped to one site's directory, so there is nothing shared to re-encrypt. The copies are still encrypted to Eastbank's key: `sops` applies `.sops.yaml` only when a file is created or explicitly re-keyed, not on `edit`, so `updatekeys` comes first:
+4. **Re-key the copied secrets to this site, then set its real values.** The secrets in `base/` are shared, and are re-keyed to add this site. The copies are still encrypted to Eastbank's key: `sops` applies `.sops.yaml` only when a file is created or explicitly re-keyed, not on `edit`, so `updatekeys` comes first:
    ```bash
-   find sites/<site> -name '*secret*.sops.yaml' -exec sops updatekeys -y {} \;
+   find sites/<site> base -name '*secret*.sops.yaml' -exec sops updatekeys -y {} \;
    ./scripts/secrets-helper.sh edit sites/<site>/infrastructure/cloudflare-secret.sops.yaml
    ./scripts/secrets-helper.sh edit sites/<site>/infrastructure/pihole-secret.sops.yaml
    ./scripts/secrets-helper.sh edit sites/<site>/apps/pihole-secret.sops.yaml

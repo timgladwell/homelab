@@ -54,6 +54,14 @@ spec:
                 secretKeyRef:
                   name: pihole-secret
                   key: admin-password
+            # Fills in {ABUSECH_AUTH_KEY} in pihole-config.yaml. A changed key
+            # does not recreate this Job: delete it and Flux runs it again, or
+            # it picks the key up within the 7-day TTL.
+            - name: ABUSECH_AUTH_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: abusech-secret
+                  key: auth-key
             - name: CONFIG_PATH
               value: "/sync/pihole-config.yaml"
             - name: STATE_DIR

@@ -22,15 +22,13 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-import yaml
+import config
 
 PIHOLE_URL = os.environ["PIHOLE_URL"]
 PIHOLE_PASSWORD = os.environ.get("PIHOLE_PASSWORD", "")
 CONFIG_PATH = os.environ.get("CONFIG_PATH", "/sync/pihole-config.yaml")
 # Client definitions are site-specific, so they come from a separate file that
-# each site's dns-config layer merges into the same ConfigMap. Deliberately
-# required, not optional: a missing file would look like "no clients desired"
-# and sync_clients() would delete every client the site actually has.
+# each site's dns-config layer merges into the same ConfigMap.
 CLIENTS_PATH = os.environ.get("CLIENTS_PATH", "/sync/pihole-clients.yaml")
 STATE_DIR = os.environ.get("STATE_DIR", "/tmp/state")
 _GRAVITY_FLAG = os.path.join(STATE_DIR, "gravity.flag")
@@ -471,11 +469,7 @@ def main():
     t_start = time.monotonic()
     log(f"Pi-hole sync starting. Config={CONFIG_PATH} Clients={CLIENTS_PATH} URL={PIHOLE_URL}")
 
-    with open(CONFIG_PATH) as f:
-        cfg = yaml.safe_load(f)
-
-    with open(CLIENTS_PATH) as f:
-        cfg["clients"] = (yaml.safe_load(f) or {}).get("clients") or []
+    cfg = config.load(CONFIG_PATH, CLIENTS_PATH, os.environ)
 
     log(
         f"Config summary: {len(cfg.get('groups', []))} groups, "

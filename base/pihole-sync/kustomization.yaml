@@ -11,10 +11,15 @@ kind: Kustomization
 namespace: dns
 resources:
   - sync-job.yaml
+  # One key for the estate, so it is here and not per site (ADR 0004).
+  - abusech-secret.sops.yaml
 configMapGenerator:
   - name: pihole-sync
     files:
       - pihole-config.yaml
       - sync.py
+      # Imported by sync.py: Python puts the script's own directory (/sync) on
+      # its import path, so a sibling file needs no packaging.
+      - config.py
       # The Job installs from this lockfile (compiled from requirements.in).
       - requirements.txt

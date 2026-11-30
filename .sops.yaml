@@ -5,8 +5,8 @@
 # files must be re-encrypted with `sops updatekeys <file>` after this changes
 # (does not happen retroactively).
 creation_rules:
-  # Every secret lives under sites/<site>/, so the site directory alone decides
-  # which key encrypts it — no path-by-path exceptions to keep in sync.
+  # A site's secret lives under sites/<site>/, so the site directory alone
+  # decides which key encrypts it — no path-by-path exceptions to keep in sync.
   #
   # Note this is the *hosting* site, not the subject: Unpoller's secret holds
   # credentials for every site's UniFi controller, and takes Eastbank's key
@@ -18,9 +18,10 @@ creation_rules:
     age: age1yg55rt2u8q9tc4jrxa4ve4pg7aesa8vup83wlj6sxvyjqj2cqccqspgz4f
     encrypted_regex: '^(data|stringData)$'
 
-  # Safety net for a secret added outside sites/ (base/ has none today, and
-  # shouldn't — a secret in base/ is a site value in a site-agnostic tree).
-  # Encrypted to every site key, since any site could reconcile it.
+  # A secret that belongs to the whole estate lives once, in base/ (ADR 0004).
+  # Encrypted to every site key, since any site could reconcile it. Adding a
+  # site here means `sops updatekeys` on every file this rule covers, or that
+  # site cannot decrypt them.
   - path_regex: .*secret\.sops\.yaml$
     age: >-
       age1wfqc89fy2a8l339nf2rlevclkkhjcy28jurdex6gpdjt8laa2sfqswl45d,

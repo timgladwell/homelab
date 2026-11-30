@@ -112,7 +112,9 @@ block_lists:
       - Default
       - Browser Adblock Only Clients
 
-  - url: https://urlhaus.abuse.ch/downloads/hostfile/
+  # {NAME} is filled in from the Job's environment by config.py. The key is in
+  # abusech-secret.sops.yaml, because this repo is public.
+  - url: https://urlhaus-api.abuse.ch/v2/files/exports/{ABUSECH_AUTH_KEY}/hostfile.txt
     groups:
       - Default
       - Browser Adblock Only Clients
@@ -122,7 +124,7 @@ block_lists:
       - Default
       - Browser Adblock Only Clients
 
-  - url: https://threatfox.abuse.ch/downloads/hostfile/
+  - url: https://threatfox-api.abuse.ch/v2/files/exports/{ABUSECH_AUTH_KEY}/hostfile.txt
     groups:
       - Default
       - Browser Adblock Only Clients
