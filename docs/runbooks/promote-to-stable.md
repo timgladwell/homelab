@@ -28,9 +28,13 @@ From the Actions tab: **Promote to stable** → Run workflow → set
 gh workflow run promote-to-stable.yml -f akron_healthy=yes
 ```
 
+It promotes the commit `main` was at when you started the run, whatever merges
+while it runs. Re-running the run retries that same commit; to promote a newer
+one, start a new run.
+
 The workflow refuses to run without the health assertion, without a green
-`Validate` run, or if the move is not a fast-forward. It never passes
-`--force`.
+`Validate` run, from a branch other than `main`, or if the move is not a
+fast-forward. It never passes `--force`.
 
 ## Post-checks
 
@@ -65,6 +69,10 @@ passes on a `main` commit at or after the one you promoted, so the tree on
 `stable` has been validated after all.
 
 ## If the push is rejected
+
+### "stable is already past …"
+
+You re-ran an old run after a newer commit was promoted. Start a new run.
 
 ### "Not a fast-forward"
 
