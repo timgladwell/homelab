@@ -4,6 +4,10 @@ name: Promote to stable
 # Fast-forwards `stable` to `main`, which is how the remote sites get changes
 # that Akron has already proven.
 #
+# What is promoted is GITHUB_SHA: the commit `main` was at when the run was
+# started, so the one the Akron health assertion was about. `main` moving
+# during the run changes nothing, and re-running the run retries that commit.
+#
 # Fast-forward, not merge or rebase: it moves the branch pointer to the exact
 # commits already on `main`, preserving their SHAs. That is what stops the two
 # branches diverging. Promoting by PR could not do this — `main` allows only
@@ -48,9 +52,15 @@ jobs:
   promote:
     runs-on: ubuntu-latest
     steps:
+      - name: Require a run started from main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Promotion refused — this run was started from $GITHUB_REF, not main."
+          exit 1
+
       - uses: actions/checkout@v7
         with:
-          ref: main
+          ref: ${{ github.sha }}
           # Full history: the fast-forward check needs both branches' ancestry.
           fetch-depth: 0
 
@@ -76,8 +86,8 @@ jobs:
           OVERRIDE: ${{ inputs.validate_override }}
         run: |
           set -euo pipefail
-          sha=$(git rev-parse origin/main)
-          echo "main is at $sha"
+          sha=$GITHUB_SHA
+          echo "Promoting $sha"
           conclusion=$(gh run list --branch main --workflow Validate \
             --commit "$sha" --limit 1 --json conclusion --jq '.[0].conclusion // "none"')
           echo "Validate conclusion for $sha: $conclusion"
@@ -101,8 +111,14 @@ jobs:
       - name: Verify this is a fast-forward
         run: |
           set -euo pipefail
-          if ! git merge-base --is-ancestor origin/stable origin/main; then
-            echo "::error::stable is not an ancestor of main — not a fast-forward."
+          # A re-run of an old run, after a newer commit was promoted.
+          if [[ $(git rev-parse origin/stable) != "$GITHUB_SHA" ]] &&
+              git merge-base --is-ancestor "$GITHUB_SHA" origin/stable; then
+            echo "::error::stable is already past $GITHUB_SHA. Start a new run to promote a newer main."
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor origin/stable "$GITHUB_SHA"; then
+            echo "::error::stable is not an ancestor of $GITHUB_SHA — not a fast-forward."
             echo "stable has commits main does not. Check whether they are"
             echo "genuinely unique (git cherry origin/main origin/stable) before"
             echo "doing anything: a '-' prefix means the patch is already in main"
@@ -110,19 +126,19 @@ jobs:
             exit 1
           fi
           echo "Fast-forwarding stable:"
-          git log --oneline origin/stable..origin/main | sed 's/^/  /'
+          git log --oneline "origin/stable..$GITHUB_SHA" | sed 's/^/  /'
 
       # No --force. A plain push is refused by git unless it fast-forwards, so
       # even with the ruleset bypass this job cannot rewrite stable's history.
       - name: Promote
-        run: git push origin origin/main:refs/heads/stable
+        run: git push origin "$GITHUB_SHA:refs/heads/stable"
 
       - name: Summary
         run: |
           {
             echo "### Promoted to \`stable\`"
             echo
-            echo "\`stable\` is now at \`$(git rev-parse --short origin/main)\`."
+            echo "\`stable\` is now at \`$(git rev-parse --short "$GITHUB_SHA")\`."
             echo
             echo "Flux on the remote sites polls \`stable\`; watch with:"
             echo '```'
