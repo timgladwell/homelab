@@ -1,6 +1,8 @@
 """Tests for scripts/chart_sources.py's offline logic. The network parts are exercised by step 15 and the audit."""
 
+import subprocess
 import unittest
+from unittest import mock
 
 from loader import load
 
@@ -58,6 +60,33 @@ class Walkers(unittest.TestCase):
         }
         self.assertEqual(sorted(cs.images(pod)), ["a:1", "b:2", "c:3"])
         self.assertEqual(list(cs.values_tags({"image": {"tag": "v5.8.1"}, "x": [{"tag": 3}]})), ["v5.8.1", "3"])
+
+
+class ShowChart(unittest.TestCase):
+    FETCH = "Error: failed to fetch https://github.com/x/alloy-1.16.0.tgz : "
+
+    def show(self, chart, *stderrs):
+        """Run show_chart against helm failing with each stderr in turn; an empty one succeeds."""
+        runs = [subprocess.CompletedProcess([], bool(e), "appVersion: v1", e) for e in stderrs]
+        # A chart name per test: show_chart caches what it returned.
+        with mock.patch.object(cs.subprocess, "run", side_effect=runs) as run, mock.patch.object(cs.time, "sleep"):
+            try:
+                return cs.show_chart({"url": "http://x"}, chart), run.call_count
+            except RuntimeError as exc:
+                return str(exc), run.call_count
+
+    def test_retries_a_failed_download(self):
+        got = self.show("flaky", self.FETCH + "618 jwt:expired", self.FETCH + "504 Gateway Timeout", "")
+        self.assertEqual(got, ({"appVersion": "v1"}, 3))
+
+    def test_gives_up_with_the_last_error(self):
+        err, calls = self.show("down", *[self.FETCH + "618 jwt:expired"] * 6)
+        self.assertEqual(calls, 6)
+        self.assertIn("618 jwt:expired", err)
+
+    def test_a_wrong_version_fails_at_once(self):
+        for chart, stderr in (("gone", self.FETCH + "404 Not Found"), ("bad", "Error: chart not found")):
+            self.assertEqual(self.show(chart, stderr)[1], 1)
 
 
 class IndexEntries(unittest.TestCase):

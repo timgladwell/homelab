@@ -40,6 +40,7 @@ import pathlib
 import re
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -183,10 +184,15 @@ def show_chart(repo, chart, ver=None):
     else:
         ref = [chart, "--repo", repo["url"]]
     cmd = ["helm", "show", "chart", *ref] + (["--version", ver] if ver else [])
-    p = subprocess.run(cmd, capture_output=True, text=True, timeout=180, check=False)
-    if p.returncode:
-        raise RuntimeError(f"{' '.join(cmd)}: {p.stderr.strip()}")
-    return yaml.safe_load(p.stdout)
+    # helm has no retry flag, and GitHub release downloads intermittently fail
+    # (5xx, 618 jwt:expired). A 404 is a wrong version, so it fails at once.
+    for delay in (1, 2, 4, 8, 16, None):
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=180, check=False)
+        if not p.returncode:
+            return yaml.safe_load(p.stdout)
+        if delay is None or "failed to fetch" not in p.stderr or ": 404" in p.stderr:
+            raise RuntimeError(f"{' '.join(cmd)}: {p.stderr.strip()}")
+        time.sleep(delay)
 
 
 def cached(fn):
