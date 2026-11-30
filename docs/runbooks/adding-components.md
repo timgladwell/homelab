@@ -10,7 +10,8 @@ instead.
 
 1. **Shared or one site?** Shared goes in `base/<component>/`; one site's goes
    in `sites/<site>/<layer>/`. Nothing site-specific — values, secrets, a
-   site's records — goes in `base/`.
+   site's records — goes in `base/`. A secret that cannot differ per site is
+   not site-specific (*A secret for the whole estate*).
 2. **Which layer?** Layers are grouped by reconcile semantics, not namespace:
    - plain resources → `infrastructure/`;
    - **custom resources whose CRDs another component installs** →
@@ -69,9 +70,18 @@ the site needs — never a patch over another site's. Only actual secrets: confi
 that merely feels private (records, hostnames, ranges) belongs in a ConfigMap or
 `cluster-vars`, where it can be reviewed and policy-checked.
 
+**A secret for the whole estate:** one that cannot differ per site, such as a
+vendor's one key per account, is a single file in `base/<component>/`, listed in
+its `kustomization.yaml`. `.sops.yaml` encrypts it to every site's key
+([ADR 0004](../adr/0004-repository-layering.md)). One that could differ is a
+per-site Secret, even where the values match.
+
 A credential is encrypted whole: endpoint URL, username and password together,
 never split across the Secret and a plaintext file. A username without its
-password still says what to attack, and an address says where. Operational
+password still says what to attack, and an address says where. The exception is
+a key for a public vendor endpoint, where the URL says nothing about the estate:
+only the key is encrypted (`{ABUSECH_AUTH_KEY}` in
+`base/pihole-sync/pihole-config.yaml`). Operational
 settings (what a tool collects, intervals, in-cluster endpoints) stay in plain
 text, readable in a PR diff. When a chart takes one opaque config blob, lift
 the credential fields into env vars from the Secret (`envFrom: secretRef`)

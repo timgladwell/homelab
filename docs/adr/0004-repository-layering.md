@@ -10,6 +10,7 @@
 | --- | --- | --- |
 | 2026-08-06 | Tim | `base/` + `sites/` + `clusters/` layering replaces diffing sites against Akron |
 | 2026-10-06 | Tim and Claude | Written up as an ADR from CLAUDE.md (#402) |
+| 2026-11-30 | Tim and Claude | A secret that belongs to the whole estate lives once in `base/`; there were no shared secrets before (#756) |
 
 ## Context
 
@@ -29,7 +30,7 @@ Three layers, composed many-to-many:
 
 | Layer | Directory | Contains |
 |---|---|---|
-| Component | `base/<component>/` | Site-agnostic definitions. No secrets, no site values; anything that differs per site is a `${VAR}` placeholder. |
+| Component | `base/<component>/` | Site-agnostic definitions, and secrets that belong to the whole estate. No site values; anything that differs per site is a `${VAR}` placeholder. |
 | Site | `sites/<site>/<layer>/` | This site's secrets, patches, and the list of `base/` components it wants. One subdirectory per Flux Kustomization. |
 | Entry point | `clusters/<site>/` | Flux bootstrap manifests, `cluster-vars.yaml`, and the Flux `Kustomization` objects pointing at `sites/<site>/<layer>/`. |
 
@@ -60,7 +61,15 @@ one (`infrastructure-config` after `infrastructure`).
 
 **A site's Secret is always a whole file**, never a Kustomize patch over a shared
 one, and each site's secrets are encrypted only to that site's age key
-(`.sops.yaml` scopes keys by `sites/<site>/**`). There are no shared secrets.
+(`.sops.yaml` scopes keys by `sites/<site>/**`).
+
+**A secret that belongs to the whole estate lives once, in `base/`**, encrypted to
+every site's key, beside the component that uses it. It belongs to the estate when
+it cannot differ per site: abuse.ch issues one key per registered user, so every
+site's copy would be that key. A secret that could differ stays per site even where
+the values happen to match, because per-site keys are what keep a stolen device
+from reading another site's credentials. For a value every site holds anyway they
+protect nothing, and copies would only have to be kept in step.
 
 ## Consequences
 
@@ -83,6 +92,9 @@ one, and each site's secrets are encrypted only to that site's age key
 - Fields identical across sites are repeated in each site's Secret, because
   SOPS metadata describes a whole document and field-level merges of separately
   encrypted files cannot be decrypted.
+- A shared secret has to be re-keyed when a site is added, or that site cannot
+  decrypt it and the layer holding it does not reconcile. One stolen device means
+  rotating it for every site.
 
 ## Alternatives considered
 
@@ -98,3 +110,7 @@ one, and each site's secrets are encrypted only to that site's age key
   were not comparable.
 - **A Kustomize patch per site over a shared Secret.** Builds cleanly and fails
   at decryption on the cluster.
+- **A copy of an estate-wide secret per site.** Every secret follows one rule, and
+  adding a site re-keys only its own directory. Rejected: the same value is kept
+  in step by hand, and CI cannot check that the copies agree, since it holds no
+  keys.

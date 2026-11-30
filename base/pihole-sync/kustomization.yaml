@@ -11,6 +11,8 @@ kind: Kustomization
 namespace: dns
 resources:
   - sync-job.yaml
+  # One key for the estate, so it is here and not per site (ADR 0004).
+  - abusech-secret.sops.yaml
 configMapGenerator:
   - name: pihole-sync
     files:
