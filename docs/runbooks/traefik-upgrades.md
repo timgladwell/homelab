@@ -20,3 +20,13 @@ For any Traefik Helm chart version bump:
 5. **Gateway API CRDs** — only relevant if using the Gateway API provider, which this cluster does not use.
 
 6. **Observability.** Follow [Planning a Workload's Observability](workload-observability.md): its pre-checks before merging, its post-checks after.
+
+7. **Read the new pod's startup log.** A release adds warnings for options that are unset. In Loki, after the rollout:
+
+   ```logql
+   {namespace="traefik"} |~ "ERR|FTL|WRN" !~ "HTTP/[12]"
+   ```
+
+   Traefik's levels are ANSI-coloured: the letter before `WRN` is the `m` that ends the colour code. A word boundary (`\bWRN\b`) therefore never matches, and finds nothing on a pod full of errors. The second filter drops access-log lines, whose paths can contain any of these letters.
+
+   Expect no lines except `A new release of Traefik has been found`, which appears once a newer version is out. Any other warning names an option to set. Decide it, or record in `base/traefik/helmrelease.yaml` why the default stands.
