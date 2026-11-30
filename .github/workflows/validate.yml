@@ -109,13 +109,15 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # GitHub release downloads intermittently 504 or hang (run 42464077746
+      # GitHub release downloads intermittently 504, 618 (jwt:expired) or hang (run 42464077746
       # failed six attempts in a row on them). Every curl in this job reads
       # ~/.curlrc, including the ones inside the flux and flate actions, which
       # can't be given flags.
       #
-      # - retry: only transient failures (timeouts, 408, 429, 5xx), never a
-      #   404, backing off 1s, 2s, 4s… with no new try after retry-max-time.
+      # - retry, backing off 1s, 2s, 4s… with no new try after retry-max-time.
+      #   Each try starts from the original URL, so it gets a newly signed one.
+      # - retry-all-errors: curl's own transient list has no 618. A wrong
+      #   version (404) is retried too, so it takes minutes to fail.
       # - speed-limit/speed-time and connect-timeout end a hung attempt:
       #   retry-max-time never interrupts one in flight, and two stalled tries
       #   once stretched a single call to 9 minutes. A stall check, not
@@ -130,7 +132,7 @@ jobs:
       # run beats a red one, since promotion waits on a green run on main.
       - name: Retry transient download failures
         run: |
-          printf '%s\n' 'retry = 9' 'retry-max-time = 300' 'connect-timeout = 10' \
+          printf '%s\n' 'retry = 9' 'retry-all-errors' 'retry-max-time = 300' 'connect-timeout = 10' \
             'speed-limit = 1024' 'speed-time = 30' \
             'write-out = "%{stderr}%{http_code} %{url}\n"' >> "$HOME/.curlrc"
 
