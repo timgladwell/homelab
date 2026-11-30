@@ -11,7 +11,10 @@
 # Pins move through Renovate: its pip-compile manager reads the command from
 # each lockfile's header and re-runs it, so the options below are part of what
 # it executes. Keep the header (no --no-header) and pass every source file
-# explicitly. To hold a dependency back, constrain it in the .in file with a
+# explicitly. Use long options with `=`: Renovate rejects `-o` and
+# `--python-version 3.15`, and then skips the lockfile with only a warning in its
+# own log. Both lockfiles are under pip-compile in the Dependency Dashboard (#17)
+# when it can read them. To hold a dependency back, constrain it in the .in file with a
 # comment saying why; never edit a lockfile by hand.
 #
 # --python-version is the minor CI and the pods run (validate.yml, and the
@@ -32,7 +35,7 @@ require_pinned_tool uv UV_VERSION || exit 1
 compile() {
     local in="$1" out="$2"
     shift 2
-    uv pip compile "$in" -o "$out" --generate-hashes --python-version "$PYTHON_VERSION" "$@"
+    uv pip compile "$in" --output-file="$out" --generate-hashes --python-version="$PYTHON_VERSION" "$@"
 }
 
 checked=0
