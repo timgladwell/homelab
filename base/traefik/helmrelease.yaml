@@ -113,6 +113,12 @@ spec:
         port: 8443
         exposedPort: 443
         protocol: TCP
+        http:
+          # No client has a use for %00 in a path. The other characters Traefik
+          # can reject stay allowed: Pi-hole's API takes adlist URLs and
+          # regexes as path segments, so %2F, %3F and %5C are legitimate.
+          encodedCharacters:
+            allowEncodedNullCharacter: false
       traefik:
         port: 9000
         expose:
@@ -123,7 +129,14 @@ spec:
     providers:
       kubernetesCRD:
         enabled: true
-        allowCrossNamespace: true
+        # Every IngressRoute is in the namespace of the Service it routes to.
+        # The dashboard's api@internal is a cross-provider reference, which
+        # this does not affect.
+        allowCrossNamespace: false
+        # Router and service names are built from the object's identity, so
+        # they cannot collide across namespaces. They label Traefik's metrics
+        # and its access log.
+        safeNaming: true
       kubernetesIngress:
         enabled: true
         publishedService:
