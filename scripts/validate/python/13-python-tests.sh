@@ -3,7 +3,7 @@
 #
 # Python that sits beside a kustomization.yaml ships to the clusters, as an
 # opaque ConfigMap payload (today base/landing/app.py and
-# base/pihole-sync/sync.py), so every manifest step would pass with a syntax
+# base/pihole-sync/), so every manifest step would pass with a syntax
 # error in it. All other Python is tooling for building and deploying, run on a
 # developer's machine or in CI. Both are tested here: chart_sources.py, which
 # step 15 and the weekly audit run, and the shell helpers other scripts lean

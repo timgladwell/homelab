@@ -57,10 +57,11 @@ here touches a cluster.
      PYYAML_FORCE_LIBYAML=0 .venv/bin/pip install --require-hashes -r requirements-dev.txt
      ```
 
-     `PYYAML_FORCE_LIBYAML=0` builds pure-Python PyYAML, which needs no wheel
-     for a newly released Python. A venv is tied to the interpreter that made
-     it, so after an upgrade moves `python3` to a new minor (3.14 → 3.15),
-     delete `.venv` and repeat both lines. When `requirements-dev.txt` changes,
+     `PYYAML_FORCE_LIBYAML=0` builds pure-Python PyYAML where there is no
+     wheel, as for a newly released Python, and is ignored where there is one.
+     A venv is tied to the interpreter that made it, so after an upgrade moves
+     `python3` to a new minor (3.14 → 3.15), delete `.venv` and repeat both
+     lines. When `requirements-dev.txt` changes,
      repeat the second.
 
      Installing into the system or Homebrew interpreter instead

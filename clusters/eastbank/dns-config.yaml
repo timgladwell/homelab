@@ -20,7 +20,7 @@ spec:
   prune: true
   # force allows Flux to delete and recreate the Job when its spec changes
   # (Jobs are immutable once created). This happens automatically whenever
-  # pihole-config.yaml or sync.py changes, because the ConfigMap hash suffix
+  # a file in the pihole-sync ConfigMap changes, because its hash suffix
   # changes, which changes the volume reference in the Job spec.
   force: true
   wait: true
