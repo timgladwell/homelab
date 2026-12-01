@@ -4,8 +4,9 @@
 # this same ConfigMap (configMapGenerator behavior: merge).
 #
 # Editing any file listed here changes the ConfigMap's hash suffix, which
-# force-recreates the sync Job and triggers a ~10 minute gravity rebuild on
-# every site. Worth knowing before fixing a typo in a comment.
+# force-recreates the sync Job on every site, comment edits included. The Job
+# rebuilds gravity, which takes minutes, only for the reasons in sync.py's
+# docstring, such as a list added or removed.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: dns
