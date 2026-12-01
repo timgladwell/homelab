@@ -1,3 +1,13 @@
+# The lockfiles never take a release younger than this, transitive ones
+# included. Renovate's own minimumReleaseAge doesn't cover a lockfile refresh,
+# where uv picks the versions. Keep the two equal (renovate.json).
+#
+# Step 17 fails on a pin younger than this. For an urgent fix, override the one
+# package here, and remove it once the pin is old enough:
+#   exclude-newer-package = { pyyaml = "1 day" }
+[tool.uv]
+exclude-newer = "3 days"
+
 [tool.ruff]
 line-length = 120
 target-version = "py315"
