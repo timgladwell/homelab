@@ -6,8 +6,12 @@
   "labels": ["dependencies"],
   "enabledManagers": ["flux", "custom.regex", "pip-compile"],
   "pip-compile": {
-    "description": "The lockfiles compiled from requirements*.in by scripts/compile-requirements.sh (uv pip compile). Renovate reads the command from each lockfile's header and re-runs it, so the .txt files are what this matches, not the .in. pip_requirements is left out of enabledManagers: pip-compile already updates the source files, and both would raise the same bumps (Renovate's pip-compile docs).",
-    "managerFilePatterns": ["/(^|/)requirements[^/]*\\.txt$/"]
+    "description": "The lockfiles compiled from requirements*.in by scripts/compile-requirements.sh (uv pip compile). Renovate reads the command from each lockfile's header and re-runs it, so the .txt files are what this matches, not the .in. pip_requirements is left out of enabledManagers: pip-compile already updates the source files, and both would raise the same bumps (Renovate's pip-compile docs). rangeStrategy: the .in files name packages without versions, which every release satisfies, so without update-lockfile no bump is raised for any of them. lockFileMaintenance: the refresh of a whole lockfile, which is what moves transitive pins; on by default for this manager, on its own schedule unless set here.",
+    "managerFilePatterns": ["/(^|/)requirements[^/]*\\.txt$/"],
+    "rangeStrategy": "update-lockfile",
+    "lockFileMaintenance": {
+      "schedule": ["every weekend"]
+    }
   },
   "flux": {
     "managerFilePatterns": [
@@ -85,6 +89,6 @@
   ],
   "schedule": ["every weekend"],
   "minimumReleaseAge": "3 days",
-  "description": "minimumReleaseAgeBehaviour: some registries (ghcr.io among them) give Renovate no release timestamps, and the default (timestamp-required) then holds the update pending forever with no PR; Unpoller sat that way for two months (#481). Optional keeps the 3-day wait wherever a timestamp exists and skips it only where none does, as Dependabot's cooldown already does.",
+  "description": "minimumReleaseAge: keep equal to exclude-newer in pyproject.toml, which applies the same wait to the versions uv picks. minimumReleaseAgeBehaviour: some registries (ghcr.io among them) give Renovate no release timestamps, and the default (timestamp-required) then holds the update pending forever with no PR; Unpoller sat that way for two months (#481). Optional keeps the 3-day wait wherever a timestamp exists and skips it only where none does, as Dependabot's cooldown already does.",
   "minimumReleaseAgeBehaviour": "timestamp-optional"
 }

@@ -120,7 +120,9 @@ lockfile's header, so don't remove that header; there is no manual
 upgrade command. To hold a dependency back, constrain it in the `.in`
 (`requests<2.34  # why, #issue`) and re-lock. Validation step 17 fails when a
 lockfile doesn't match its `.in`, or when the installed `uv` isn't the version
-`validate.yml` pins. After a lockfile changes, repeat the `pip install` above.
+`validate.yml` pins. It also fails on a release younger than `exclude-newer` in
+`pyproject.toml`, which says how to override that for an urgent fix. After a
+lockfile changes, repeat the `pip install` above.
 
 The tests run what the sync Job runs: `requirements-dev.in` includes
 `base/pihole-sync/requirements.in` and is constrained to that program's
