@@ -233,7 +233,7 @@ spec:
     # The canary continuously writes synthetic log lines and reads them back to
     # verify the write/read path. Sound practice for a production cluster with
     # someone on call; here it spends ingest, CPU and space in an 8Gi PVC on a
-    # signal nothing consumes — no alerting exists (#214) and no dashboard shows
+    # signal nothing consumes — no alert reads it and no dashboard shows
     # it, so the result is computed and discarded.
     lokiCanary:
       enabled: false

@@ -124,4 +124,4 @@ hours unnoticed (#266). Alongside the reports, check for zero-ready workloads:
 kubectl get statefulset,deploy -A | awk '$3 ~ /^0\// || $2 ~ /^0\//'
 ```
 
-Proper coverage of this is alerting's job (#214), not this tool's.
+Proper coverage of this is alerting's job (#620), not this tool's.
