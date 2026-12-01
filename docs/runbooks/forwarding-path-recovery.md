@@ -51,6 +51,27 @@ and confirming afterwards that the hole filled.
    each rule matches lines seen only a few times, and the lines that would
    explain an outage are the ones most likely to be lost (#718).
 
+4. **Did the node boot around the gap?** Then its timestamps around the boot
+   are wrong. A Pi has no clock that runs while it is off: it boots on the time
+   it last saved, and everything it stamps, metrics and logs alike, is early
+   until NTP syncs. The stamps then jump forward. So data from after the boot
+   appears before the gap, and the gap looks longer than it was. The same holds
+   for samples and lines Akron stores from its own node. Find the boot and the
+   correction:
+
+   ```promql
+   node_boot_time_seconds{site="<site>"}
+   ```
+
+   ```logql
+   {site="<site>", job="systemd-journal"} |~ "System time advanced to|Initial clock synchronization"
+   ```
+
+   `node_boot_time_seconds` is only right in samples from after the sync. The
+   `Initial clock synchronization` line carries the corrected time, and the
+   `System time advanced` line the saved time the node started from. A journal
+   line's `boot_id` says which boot it belongs to, whatever its stamp.
+
 ## Steps
 
 ### 1. Diagnose: work from the WAN inwards
@@ -180,3 +201,9 @@ showed the console last seen at 06:01 UTC. Send lag rose from ~8 s at 06:02 to
 from ~40m to ~135m against its 500m limit, and memory went from ~450 MB to
 596 MB. Post-check 3 returned 20 samples per target over 20 minutes, the same
 as the baseline. Full readings are on #522.
+
+**A clock behind after a power-off (Akron, 2026-11-28).** The node was shut
+down at 22:33:26 UTC and booted at 23:03:03, on the saved 22:33:26. NTP
+corrected it at 23:11:25. What it produced from 23:03 to 23:11 is stamped
+22:33 to 22:42, so the data shows a gap from 22:42 to 23:11 where the node was
+off from 22:33 to 23:03. Readings are on #672.
