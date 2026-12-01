@@ -243,7 +243,8 @@ the PR that ships it, or by a decision recorded in it. **Work that changes the
 design**, rather than working within it, starts as one such parent, scoped in
 discussion before its plan is written. The small issues that piled up from
 specific circumstances are its inputs: everything actionable in each moves into
-the parent or a child, and each closes with a forward link (#420).
+the parent or a child, and each closes with a forward link (#420). How to shape
+that tree, and what to do when it changes, is under [Projects](#projects).
 
 **Title an issue by the gap it owns**, not by the artefact that revealed it. A
 title is what gets scanned in a list months later, and one naming a document
@@ -280,6 +281,55 @@ alert (#214), so the gaps keep their ranking in one place. An alert that a
 change depends on is part of that change and ships with it. Once alerts
 notify, a gap an incident exposes is closed with the rest of that incident's
 work instead.
+
+### Projects
+
+A parent issue with children is a **project**. Not everything needs one: work
+that is well understood is a single issue. What isn't well defined yet does,
+because its scope has to be held apart from its tasks or the issue turns into an
+inbox nobody can read (#648 grew to 22 comments across several topics).
+
+- **The parent says when it is finished**: the outcome, success criteria that
+  can be checked, and what is out of scope. A theme that can never finish
+  ("validation improvements") is not a project.
+- **A child is about one sitting**, two to three hours with its review, and ends
+  in one PR or one recorded decision. Every child has a *Done when*.
+- **A spike is a fine way to find out the shape.** A PR that grows past one
+  sitting may be one: close it unmerged, write what it taught on the parent, and
+  restart the work as children (#676, #764).
+
+**Plans meet reality, and starting one always uncovers something.** Scope isn't
+frozen, but it doesn't drift unnoticed either. The test for a discovery is: *if
+we ignore this, does the current work still meet its success criteria without
+being wasted?* It is judgement, not an algorithm.
+
+| Answer | Do |
+|---|---|
+| Yes, and it is unrelated | Capture it elsewhere and carry on |
+| Yes, but it leaves a mess | Add it to the project's clean-up child |
+| No, and the fix is about a sitting | Make it a child and edit the parent's scope |
+| No, and the fix needs children of its own | Make it its own project; the current one is blocked, shrunk or cancelled |
+
+Each change of scope is one dated line in the parent's body. pihole-sync was a
+subtask until it needed five children, and should have become its own project at
+that point.
+
+### Capturing
+
+Capturing is meant to be effortless, so most captures arrive without a home.
+Grooming gives them one. Search **closed** issues before opening one, because a
+repeat reopens the old issue.
+
+| What was captured | What grooming does with it |
+|---|---|
+| Something that happened once, with no effect | Closes it, saying what to look for. It reopens on a repeat |
+| A question the data can already answer | Answers it in one sitting, then closes it |
+| A question that decides other work | Makes it a child of that project |
+| A trend still accumulating | Keeps it, labelled `observation`, with a date to look again |
+
+A grooming session looks for issues with no parent and no reason to lack one, no
+*Done when*, a parent whose body keeps growing, and a look-again date that has
+passed.
 
 ### Exploratory issues
 
@@ -334,8 +384,9 @@ with `-label:observation`.
   while it keeps collecting.
 - **It closes when there is no further reason to capture observations**: a
   final fix has shipped, the watching has moved to observability tooling (an
-  alert or a dashboard that records occurrences itself), or for some other
-  reason given in the closing comment.
+  alert or a dashboard that records occurrences itself), it has gone quiet
+  (checked, not assumed; a repeat reopens it), or for some other reason given in
+  the closing comment.
 
 ## Pull requests
 
