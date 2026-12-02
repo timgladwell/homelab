@@ -7,7 +7,8 @@
 # a group runs without the others' tools. CI runs each as a job of its own.
 # With no arguments every group runs, which is what "validate" means locally.
 #   manifests  builds the manifests and checks what would deploy (flux,
-#              kustomize, kubeconform, kube-score, conftest, alloy, flate, trivy)
+#              kustomize, kubeconform, kube-score, conftest, alloy, flate, trivy,
+#              promtool)
 #   repo       repo invariants no build is needed for (yamllint, shellcheck,
 #              stdlib python)
 #   python     ruff, the Python tests and the lockfiles (the .venv, ruff, uv)
@@ -159,11 +160,13 @@ group_manifests() {
 
     # Step 15: Chart render — independent (flate reads the repo itself, with its
     # own postBuild substitution; it does not use step 3's build output). Gates
-    # step 16, which scans what it rendered.
+    # steps 16 and 20, which read what it rendered.
     if run_step "Chart Render" "$VALIDATE_DIR/15-chart-render.sh"; then
         run_step "Rendered Security Scan" "$VALIDATE_DIR/16-rendered-security-scan.sh"
+        run_step "Prometheus Rules" "$VALIDATE_DIR/20-prometheus-rules.sh"
     else
         skip_step "Rendered Security Scan" "chart render failed"
+        skip_step "Prometheus Rules" "chart render failed"
     fi
 }
 
