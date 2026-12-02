@@ -138,8 +138,10 @@ If this is a brand-new device (not just a Flux re-bootstrap on existing hardware
    - **The console's syslog targets:** `syslog.internal.zerpzorp.com`, ports `1514` and `1515` (*Syslog targets*).
    - **Lottage's hand-managed Pi-hole**, if the new site's names should resolve from Lottage: its Traefik IP in `/etc/dnsmasq.d/site.conf` there (*Lottage's Pi-hole*).
 
-14. **Verify the site's signals reach Akron.** Nothing alerts on a site that never started sending (#221), so check each in Grafana at Akron within a few minutes:
+14. **Verify the site's signals reach Akron.** Nothing alerts on a site that never started sending, so check each in Grafana at Akron within a few minutes:
    - metrics: `up{site="<site>"}` returns the new site's targets;
    - pod and node logs: `{site="<site>", job="pod-logs"}` and `{site="<site>", job="systemd-journal"}`;
    - syslog: `{site="<site>", job=~"unifi-os-log|unifi-events"}`, after *Send Test Event* on the console;
    - Unpoller, if step 1 added a controller: `count(last_over_time({job="unpoller", network_site="<site>"}[10m]))` is non-zero.
+
+15. **Add the site to `SiteQuiet`**, in a PR once step 14 shows its metrics arriving: one `absent_over_time` term in `sites/akron/monitoring-config/prometheus-rules/sites.yaml`, and an input series for it in `sites.test.yaml` beside it. Until then, nothing notifies if the site goes quiet.

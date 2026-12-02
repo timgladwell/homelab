@@ -6,8 +6,10 @@ is [Changing a Site's Forwarding Path](forwarding-path-changes.md).
 
 When forwarding fails, the remote collector's own health metrics are stuck
 behind the same broken path. Akron can only see that a site has gone quiet,
-not why. The checks that find the cause run at the site. Nothing alerts on a
-quiet site yet (#221), so this usually starts from noticing a gap in Grafana.
+not why. The checks that find the cause run at the site. This usually starts
+from `SiteQuiet` in Slack, about 15 minutes after a site's last metric sample
+arrived. Nothing alerts when only its logs stop (#620), so that starts from
+noticing a gap in Grafana.
 
 **Most outages need nothing.** The collector buffers up to ADR 0003's outage
 window (24 hours) and replays on reconnect, with the original timestamps. The

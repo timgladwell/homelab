@@ -1,0 +1,80 @@
+---
+# SiteQuiet (sites.yaml). Run by validation step 20.
+rule_files: [sites.yaml]
+evaluation_interval: 1m
+tests:
+  # Eastbank: samples at 0..29m, silent 30..79m, back from 80m.
+  - interval: 1m
+    input_series:
+      - series: >-
+          prometheus_remote_storage_highest_timestamp_in_seconds{
+          job="alloy", instance="collector-0", site="eastbank"}
+        values: '1x29 _x50 1x40'
+      - series: >-
+          prometheus_remote_storage_highest_timestamp_in_seconds{
+          job="alloy", instance="collector-0", site="akron"}
+        values: '1x120'
+    alert_rule_test:
+      # Quiet from 39m (last sample 29m, 10m window), pending until 44m.
+      - eval_time: 43m
+        alertname: SiteQuiet
+        exp_alerts: []
+      - eval_time: 45m
+        alertname: SiteQuiet
+        exp_alerts: &eastbank
+          - exp_labels:
+              site: eastbank
+              job: alloy
+              instance: collector-0
+              severity: critical
+            exp_annotations:
+              summary: No metrics from eastbank have reached Prometheus for over 10 minutes.
+              description: >-
+                Nothing from eastbank is being stored, and its alerts can't
+                fire. The site, its collector, the path to Akron, or
+                Prometheus's ingest has failed: this alert can't tell which.
+                The collector buffers about 24h, so data is lost only if it
+                lasts longer.
+              runbook_url: >-
+                https://github.com/timgladwell/homelab/blob/main/docs/runbooks/forwarding-path-recovery.md
+      # Back at 80m; keep_firing_for holds it until 90m.
+      - eval_time: 85m
+        alertname: SiteQuiet
+        exp_alerts: *eastbank
+      - eval_time: 91m
+        alertname: SiteQuiet
+        exp_alerts: []
+
+  # Akron's collector stops at 30m. Prometheus's own scrapes, also
+  # site="akron", carry on and must not hide it.
+  - interval: 1m
+    input_series:
+      - series: >-
+          prometheus_remote_storage_highest_timestamp_in_seconds{
+          job="alloy", instance="collector-0", site="akron"}
+        values: '1x29'
+      - series: 'up{job="kube-prometheus-stack-prometheus", site="akron"}'
+        values: '1x120'
+      - series: >-
+          prometheus_remote_storage_highest_timestamp_in_seconds{
+          job="alloy", instance="collector-0", site="eastbank"}
+        values: '1x120'
+    alert_rule_test:
+      - eval_time: 45m
+        alertname: SiteQuiet
+        exp_alerts:
+          - exp_labels:
+              site: akron
+              job: alloy
+              instance: collector-0
+              severity: critical
+            exp_annotations:
+              summary: No metrics from akron have reached Prometheus for over 10 minutes.
+              description: >-
+                Nothing from akron is being stored, and its alerts can't
+                fire. The site, its collector, the path to Akron, or
+                Prometheus's ingest has failed: this alert can't tell which.
+                The collector buffers about 24h, so data is lost only if it
+                lasts longer.
+              runbook_url: >-
+                https://github.com/timgladwell/homelab/blob/main/docs/runbooks/forwarding-path-recovery.md
