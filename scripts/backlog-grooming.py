@@ -61,6 +61,14 @@ DONE_WHEN = re.compile(
     re.IGNORECASE | re.MULTILINE,
 )
 LOOK_AGAIN = re.compile(r"\*\*Look again:\*\* (\S+)")
+# A leaf's task list says what finishing it means, as a Done when would.
+CHECKLIST = re.compile(r"^\s*[-*] \[[ xX]\] ", re.MULTILINE)
+# `**Groomed:** 2026-12-02 no-done-when: <reason>` accepts one finding until the
+# issue next changes, so a new edit or comment brings it back for review.
+GROOMED = re.compile(r"\*\*Groomed:\*\* (\d{4}-\d\d-\d\d) (no-parent|no-done-when|busy)\b")
+# An inbox collects one kind of capture on purpose. It states what it collects
+# and the tripwire that retires it, and is looked at on a date.
+INBOX_TERMS = {"Collects": re.compile(r"\*\*Collects:\*\* \S"), "Retires when": re.compile(r"\*\*Retires when:\*\* \S")}
 
 # An issue turning into an inbox shows as activity in the last WINDOW_DAYS, and
 # any one of these is enough. Calibrated on 2026-12-02 against how the backlog
@@ -136,6 +144,30 @@ def activity(issue, today):
     return len(edits), len(issue["body"]) / max(len(starting_text), 1), len(days)
 
 
+def last_change(issue):
+    """The date of the issue's newest body edit or comment, as YYYY-MM-DD, or '' if none."""
+    touched = issue["userContentEdits"]["nodes"] + issue["comments"]["nodes"]
+    return max((item["createdAt"][:10] for item in touched), default="")
+
+
+def accepted(issue):
+    """The checks a `**Groomed:**` line accepts, for as long as the issue hasn't changed since.
+
+    Args:
+        issue (dict): One issue, as `fetch_issues` returns it.
+
+    Returns:
+        set[str]: The check names still accepted: `no-parent`, `no-done-when` or `busy`.
+    """
+    changed = last_change(issue)
+    return {check for date, check in GROOMED.findall(issue["body"]) if changed <= date}
+
+
+def says_when_done(issue):
+    """Say whether an issue states when it is finished: in words, or, for a leaf, as a task list."""
+    return bool(DONE_WHEN.search(issue["body"]) or (not is_parent(issue) and CHECKLIST.search(issue["body"])))
+
+
 def look_again_problem(issue, today):
     """Say why an issue's look-again date needs attention.
 
@@ -148,7 +180,8 @@ def look_again_problem(issue, today):
     """
     found = LOOK_AGAIN.search(issue["body"])
     if not found:
-        return "no look-again date" if has_label(issue, "observation") else None
+        needs_one = has_label(issue, "observation") or has_label(issue, "inbox")
+        return "no look-again date" if needs_one else None
     try:
         date = datetime.date.fromisoformat(found[1])
     except ValueError:
@@ -172,9 +205,10 @@ def groom(issues, today):
         "No parent and no children: does it need a project?": [],
         "Doesn't say when it is done": [],
         f"Busy in the last {WINDOW_DAYS} days: has it become an inbox?": [],
+        "An inbox without its terms": [],
         "Look again": [],
     }
-    closed_parent, orphan, no_done, busy, look_again = questions.values()
+    closed_parent, orphan, no_done, busy, inbox_terms, look_again = questions.values()
     for issue in sorted(issues, key=lambda issue: issue["number"]):
         if problem := look_again_problem(issue, today):
             look_again.append((issue, problem))
@@ -183,12 +217,19 @@ def groom(issues, today):
         parent = issue["parent"]
         if parent and parent["state"] == "CLOSED":
             closed_parent.append((issue, f"was under #{parent['number']}"))
-        elif not parent and not is_parent(issue):
+        if has_label(issue, "inbox"):
+            # An inbox is busy and open-ended by design; what it owes is its terms.
+            if missing := [term for term, pattern in INBOX_TERMS.items() if not pattern.search(issue["body"])]:
+                inbox_terms.append((issue, "missing " + " and ".join(missing)))
+            continue
+        skip = accepted(issue)
+        if not parent and not is_parent(issue) and "no-parent" not in skip:
             orphan.append((issue, ""))
-        if not DONE_WHEN.search(issue["body"]):
+        if not says_when_done(issue) and "no-done-when" not in skip:
             no_done.append((issue, "parent" if is_parent(issue) else ""))
         edits, growth, days = activity(issue, today)
-        if edits >= MANY_EDITS or growth >= GROWTH or days >= ACTIVE_DAYS:
+        busy_now = edits >= MANY_EDITS or growth >= GROWTH or days >= ACTIVE_DAYS
+        if busy_now and "busy" not in skip:
             busy.append((issue, f"{edits} edits, {growth:.1f}× as long, active on {days} days"))
     return questions
 

@@ -331,7 +331,27 @@ A grooming session starts from `scripts/backlog-grooming.py --digest`, which lis
 with no parent, no *Done when*, a burst of edits, growth or comments, and a look-again
 date that has passed. The date is a line in the issue's body:
 `**Look again:** 2026-12-31`. A task that fits in about 15 minutes is labelled
-`quick`.
+`quick`. A leaf's task list counts as its *Done when*.
+
+**A finding that is fine as it is** gets a line saying so, naming the check:
+`**Groomed:** 2026-12-02 no-done-when: <why>` (or `no-parent`, or `busy`). The
+script skips that check until the issue next changes, so a later edit or
+comment brings it back for a fresh look.
+
+**An inbox** is the exception to every issue having an end: an issue that
+collects one kind of capture on purpose, like the alerting gaps waiting for a
+rule. It is labelled `inbox` and states, in its body, what it collects, the
+tripwire that retires it, and when to look again:
+
+```markdown
+**Collects:** alerting gaps found by incidents, with no rule yet
+**Retires when:** adding an alert is one simple PR
+**Look again:** 2027-01-15
+```
+
+The script asks nothing else of an inbox: being busy and open-ended is its job.
+When the tripwire is met, its remaining items become issues or a project, and
+it closes.
 
 ### Exploratory issues
 
