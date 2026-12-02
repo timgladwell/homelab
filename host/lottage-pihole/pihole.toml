@@ -6,14 +6,8 @@
 # so this file holds no secrets.
 #
 # misc.readOnly is true, so FTL never rewrites this file and the web UI and API
-# cannot change settings. Every change goes through this copy:
-#
-#   scp pihole.toml <user>@10.2.1.2:/tmp/pihole.toml && ssh -t <user>@10.2.1.2 "sudo cp /tmp/pihole.toml /etc/pihole/pihole.toml && sudo systemctl restart pihole-FTL"
-#
-# Two hops because sudo asks for a password: -t gives it a terminal to ask on,
-# which piping the file over ssh's stdin would not. cp onto the existing file
-# keeps its owner and mode. FTL may reload this file on its own when it changes;
-# the restart makes sure, at the cost of a second of DNS.
+# cannot change settings. Every change goes through this copy, deployed with
+# deploy.sh beside it.
 
 
 # Pi-hole configuration file (v6.9)
