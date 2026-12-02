@@ -2,7 +2,7 @@
 # Flux deployment events (#648): the per-Kustomization half, derived from the
 # Flux controllers' JSON logs. The site-level half (finished, failed,
 # duration, counts) needs gotk_resource_info, so it is a Prometheus rule:
-# additionalPrometheusRulesMap in kube-prometheus-stack.yaml, which reads
+# monitoring-config/prometheus-rules/deployment.yaml, which reads
 # what these rules write. Loki's ruler loads this file through the rules
 # sidecar (loki.yaml) and remote-writes the results into Prometheus.
 #

@@ -1,7 +1,7 @@
 ---
 # Host events (#648): what happened to a site's machine, from its own journal.
-# `booted` is a Prometheus rule (additionalPrometheusRulesMap in
-# kube-prometheus-stack.yaml), because node_boot_time_seconds already holds it.
+# `booted` is a Prometheus rule (monitoring-config/prometheus-rules/boots.yaml),
+# because node_boot_time_seconds already holds it.
 #
 # Shape and late data as in deployment.yaml: the value is the line's own
 # timestamp, and each rule re-derives [24h] on every evaluation, so lines a

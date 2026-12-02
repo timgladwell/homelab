@@ -30,8 +30,8 @@
 # boot's marker. Both boot rules use Loki's arrival time, because the syslog
 # header has no year or timezone: a boot is recorded up to a few minutes after
 # it happened (2m28s on 2026-11-11). A second `booted`, `source="uptime"`, is
-# worked out from Unpoller's uptime (additionalPrometheusRulesMap in
-# kube-prometheus-stack.yaml); both are kept until one is shown the better
+# worked out from Unpoller's uptime
+# (monitoring-config/prometheus-rules/boots.yaml); both are kept until one is shown the better
 # source (#718).
 #
 # `unifi-events` lines (UniFi OS and Protect) are stored at their arrival

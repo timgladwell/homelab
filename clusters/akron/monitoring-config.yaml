@@ -1,0 +1,25 @@
+---
+# Deploys custom resources that need the monitoring layer's CRDs, starting
+# with Prometheus rules. Runs after monitoring, whose wait: true means
+# kube-prometheus-stack, and so its CRDs, is installed first.
+#
+# No decryption and no postBuild substitution: nothing here is secret or
+# varies by variable, and PromQL must reach Prometheus untouched.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  # Load-bearing: renaming prunes everything this owns.
+  # See docs/runbooks/flux-kustomization-changes.md.
+  name: monitoring-config
+  namespace: flux-system
+spec:
+  interval: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./sites/akron/monitoring-config
+  prune: true
+  wait: true
+  timeout: 2m
+  dependsOn:
+    - name: monitoring

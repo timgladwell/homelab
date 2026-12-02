@@ -1,0 +1,18 @@
+---
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: monitoring
+# Custom resources whose CRDs the monitoring layer's kube-prometheus-stack
+# installs, so they apply only after it is Ready (ADR 0004, as
+# infrastructure-config does for infrastructure). In the monitoring layer
+# itself they would fail a fresh cluster with `no matches for kind`.
+#
+# Prometheus rules, one file per domain, each a PrometheusRule the operator
+# loads without a restart (the chart's ruleSelector takes every one in this
+# namespace). The chart's own default rules stay in its values.
+#
+# This layer has no Flux substitution, so PromQL and templates can use `$`
+# freely.
+resources:
+  - prometheus-rules/deployment.yaml
+  - prometheus-rules/boots.yaml
