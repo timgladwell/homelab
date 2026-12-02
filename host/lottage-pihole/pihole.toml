@@ -1,8 +1,19 @@
-# Lottage is hand-managed. This file is kept manually synchronized with the PiHole
-# configuration from the other sites. Changes are not automatically deployed to
-# Lottage PiHole. You must manually copy it, then restart PiHole to reload.
+# Lottage's Pi-hole (bare metal, 10.2.1.2) is hand-managed: nothing deploys this
+# file. Its values follow the FTLCONF_* env vars in base/dns/pihole-deployment.yaml
+# with Lottage's values written out, so a change there is mirrored here by hand.
+# Deliberate differences: upstreams (no Unbound here), interface and the
+# webserver port (no Traefik in front), and no admin password (pwhash is blank),
+# so this file holds no secrets.
 #
-#   cat site.conf | ssh user@pihole-host "sudo -S tee /etc/pihole/pihole.toml > /dev/null && sudo systemctl restart pihole-FTL
+# misc.readOnly is true, so FTL never rewrites this file and the web UI and API
+# cannot change settings. Every change goes through this copy:
+#
+#   scp pihole.toml <user>@10.2.1.2:/tmp/pihole.toml && ssh -t <user>@10.2.1.2 "sudo cp /tmp/pihole.toml /etc/pihole/pihole.toml && sudo systemctl restart pihole-FTL"
+#
+# Two hops because sudo asks for a password: -t gives it a terminal to ask on,
+# which piping the file over ssh's stdin would not. cp onto the existing file
+# keeps its owner and mode. FTL may reload this file on its own when it changes;
+# the restart makes sure, at the cost of a second of DNS.
 
 
 # Pi-hole configuration file (v6.9)
@@ -145,7 +156,7 @@
   #
   # Allowed values are:
   #     true or false
-  domainNeeded = false
+  domainNeeded = true ### CHANGED, default = false
 
   # If set, the domain is added to simple names (without a period) in /etc/hosts in the
   # same way as for DHCP-derived names
@@ -224,7 +235,7 @@
   #
   # Allowed values are:
   #     true or false
-  queryLogging = true
+  queryLogging = false ### CHANGED, default = true
 
   # List of CNAME records which indicate that <cname> is really <target>. If the <TTL> is
   # given, it overwrites the value of local-ttl
@@ -280,7 +291,7 @@
   #     - "<domain>": Domain used for the reverse server feature (e.g., "fritz.box")
   #     Example: "fritz.box"
   revServers = [
-    "true,10.2.0.0/16,10.2.1.1,home.arpa"
+    "true,10.2.0.0/16,10.2.1.1,lottage.internal.zerpzorp.com"
   ] ### CHANGED, default = []
 
   [dns.domain]
@@ -308,7 +319,7 @@
     #
     # Allowed values are:
     #     Any valid domain
-    name = "home.arpa" ### CHANGED, default = "lan"
+    name = "lottage.internal.zerpzorp.com" ### CHANGED, default = "lan"
 
     # If set, the domain configured by dns.domain.name is considered local and queries for
     # this domain are never forwarded upstream unless a dns.revServer is configured for
@@ -1040,7 +1051,7 @@
     #
     # Allowed values are:
     #     A positive integer value in seconds
-    timeout = 1800
+    timeout = 604800 ### CHANGED, default = 1800
 
     # Should Pi-hole backup and restore sessions from the database?
     #
@@ -1049,7 +1060,7 @@
     #
     # Allowed values are:
     #     true or false
-    restore = true
+    restore = false ### CHANGED, default = true
 
   [webserver.tls]
     # Path to the TLS (SSL) certificate file.
@@ -1470,7 +1481,7 @@
   #
   # Allowed values are:
   #     true or false
-  readOnly = true
+  readOnly = true ### CHANGED, default = false
 
   # Should FTL normalize reported CPU usage?
   #
