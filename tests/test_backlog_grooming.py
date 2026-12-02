@@ -84,6 +84,76 @@ class Work(unittest.TestCase):
     def test_an_empty_body(self):
         self.assertIn("Doesn't say when it is done", picked(make_issue(body="")))
 
+    def test_a_leafs_task_list_says_when_it_is_done(self):
+        for item in ("- [ ] Do it", "* [x] Done it", "  - [X] Nested"):
+            with self.subTest(item):
+                self.assertEqual(picked(make_issue(body=f"Work.\n\n{item}")), {})
+
+    def test_a_parents_task_list_does_not(self):
+        parent = make_issue(parent=None, subIssues={"totalCount": 1}, body="- [ ] Child")
+        self.assertIn("Doesn't say when it is done", picked(parent))
+
+    def test_a_task_list_needs_its_brackets(self):
+        self.assertIn("Doesn't say when it is done", picked(make_issue(body="- [link](x)")))
+
+
+class Groomed(unittest.TestCase):
+    """A `**Groomed:**` line accepts one check until the issue next changes."""
+
+    def found(self, line, **overrides):
+        return picked(make_issue(parent=None, body=f"Work.\n\n{line}", **overrides))
+
+    def test_accepts_only_the_check_it_names(self):
+        found = self.found("**Groomed:** 2026-12-01 no-done-when: the title says it all")
+        self.assertNotIn("Doesn't say when it is done", found)
+        self.assertIn("No parent and no children", found)
+
+    def test_one_line_per_check(self):
+        lines = "**Groomed:** 2026-12-01 no-done-when: x\n**Groomed:** 2026-12-01 no-parent: y"
+        self.assertEqual(self.found(lines), {})
+
+    def test_a_change_after_the_date_brings_it_back(self):
+        later = {"nodes": [on("12-01"), {"createdAt": "2026-12-02T08:00:00Z"}]}
+        found = self.found("**Groomed:** 2026-12-01 no-done-when: x", comments=later)
+        self.assertIn("Doesn't say when it is done", found)
+
+    def test_the_edit_that_adds_the_line_on_the_same_day_does_not(self):
+        edits = {"nodes": [on("12-01", diff="Work.")]}
+        found = self.found("**Groomed:** 2026-12-01 no-done-when: x", userContentEdits=edits)
+        self.assertNotIn("Doesn't say when it is done", found)
+
+    def test_busy_can_be_accepted(self):
+        comments = {"nodes": [on(f"11-{day:02}") for day in range(2, 9)]}
+        body = "Done when: x\n**Groomed:** 2026-11-30 busy: a running investigation"
+        busy = make_issue(body=body, comments=comments)
+        self.assertNotIn("Busy in the last 30 days", picked(busy))
+
+    def test_an_unknown_check_name_accepts_nothing(self):
+        self.assertIn("Doesn't say when it is done", self.found("**Groomed:** 2026-12-01 everything: x"))
+
+
+class Inbox(unittest.TestCase):
+    TERMS = "**Collects:** alert gaps\n**Retires when:** an alert is one PR\n**Look again:** 2027-01-15"
+
+    def found(self, body, **overrides):
+        return picked(make_issue(parent=None, labels=labelled("inbox"), body=body, **overrides))
+
+    def test_an_inbox_with_its_terms_raises_no_question_however_busy(self):
+        comments = {"nodes": [on(f"11-{day:02}") for day in range(2, 20)]}
+        self.assertEqual(self.found(self.TERMS, comments=comments), {})
+
+    def test_missing_terms_are_named(self):
+        found = self.found("**Look again:** 2027-01-15")
+        self.assertEqual(found, {"An inbox without its terms": "missing Collects and Retires when"})
+
+    def test_an_inbox_needs_a_look_again_date(self):
+        found = self.found("**Collects:** x\n**Retires when:** y")
+        self.assertEqual(found, {"Look again": "no look-again date"})
+
+    def test_its_date_passing_is_asked(self):
+        found = self.found(self.TERMS.replace("2027-01-15", "2026-11-30"))
+        self.assertEqual(found, {"Look again": "look-again date 2026-11-30 has passed"})
+
 
 class Busy(unittest.TestCase):
     """TODAY is 2026-12-01, so the 30-day window starts on 2026-11-01."""
