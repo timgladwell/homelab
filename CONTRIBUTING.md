@@ -275,9 +275,9 @@ a conclusion. Steps handed over from a closing issue are appended to an existing
 comment on the receiving issue, and the closing comment says where each loose
 end went.
 
-<!-- TEMPORARY(until: 2027-01-31, issue: #214): retires when Alertmanager has a real receiver. -->
+<!-- TEMPORARY(until: 2027-01-31, issue: #786): retires once the first alerts notify. -->
 **An alerting gap goes in #620 and a dashboard gap in #621** while nothing can
-alert (#214), so the gaps keep their ranking in one place. An alert that a
+alert (#781), so the gaps keep their ranking in one place. An alert that a
 change depends on is part of that change and ships with it. Once alerts
 notify, a gap an incident exposes is closed with the rest of that incident's
 work instead.

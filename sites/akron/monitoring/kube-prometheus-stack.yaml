@@ -193,7 +193,7 @@ spec:
         # nothing looked broken.
         #
         # Set now because #303 gives it a stable external name to state, and
-        # because the alerting work in #214 will emit exactly those links.
+        # because alert notifications will emit exactly those links (#629).
         server:
           domain: grafana.${SITE_DOMAIN}
           root_url: "https://grafana.${SITE_DOMAIN}/"
@@ -376,9 +376,13 @@ spec:
         # operator mounts one by default when this is unset. Prometheus keeps
         # its token: it discovers its ServiceMonitors' targets through the API.
         automountServiceAccountToken: false
-        # Mounted at /etc/alertmanager/secrets/<name>/, read by url_file below.
+        # Mounted at /etc/alertmanager/secrets/<name>/, read by the url_file and
+        # api_url_file settings below. A Secret listed here that doesn't exist
+        # keeps the Alertmanager pod from starting, and the dead-man's switch
+        # with it.
         secrets:
           - alertmanager-healthchecks
+          - alertmanager-slack
         resources:
           requests:
             cpu: 50m
@@ -409,9 +413,24 @@ spec:
               group_wait: 0s
               group_interval: 1m
               repeat_interval: 1m
+            # TEMPORARY(until: 2027-03-31, issue: #618): only the alerts named
+            # here reach Slack. ADR 0007 routes by severity, which waits for the
+            # default rules' triage.
+            #
+            # SlackDeliveryTest has no rule. It is sent by hand, with amtool, to
+            # test delivery.
+            - receiver: slack
+              matchers:
+                - alertname =~ "SlackDeliveryTest"
+              # One message per alert and site, so a resolution names what
+              # resolved.
+              group_by: [alertname, site]
+              # A firing alert is a reminder until it resolves or is silenced
+              # (#781). If that is noisy, silence it or tune the rule.
+              repeat_interval: 4h
         receivers:
-          # The chart's top-level route sends every other alert here, which
-          # discards it until #214 adds Slack. Removing it leaves that route
+          # The chart's top-level route sends every alert no route above
+          # matches here, which discards it. Removing it leaves that route
           # naming a receiver that doesn't exist, and Alertmanager rejects
           # the whole config.
           - name: "null"
@@ -422,6 +441,22 @@ spec:
               - url_file: /etc/alertmanager/secrets/alertmanager-healthchecks/ping-url
                 # Watchdog never resolves; a resolve would only be a late ping.
                 send_resolved: false
+          - name: slack
+            slack_configs:
+              # The webhook URL is the only credential. Slack fixes its channel
+              # (#all-zerpzorp) when it is created, so none is set here.
+              - api_url_file: /etc/alertmanager/secrets/alertmanager-slack/webhook-url
+                send_resolved: true
+                title: >-
+                  [{{ .Status | toUpper }}] {{ .CommonLabels.alertname }}{{ with .CommonLabels.site }}
+                  at {{ . }}{{ end }}
+                # The default text is empty, so the annotations wouldn't show.
+                text: '{{ range .Alerts }}{{ .Annotations.summary }}{{ "\n" }}{{ end }}'
+                # The defaults of these two carry Alertmanager's in-cluster
+                # address, which nothing outside the cluster can open (#629). A
+                # template that renders empty, because the operator drops "".
+                fallback: '[{{ .Status | toUpper }}] {{ .CommonAnnotations.summary }}'
+                title_link: '{{ "" }}'
 
     # Scraping moved out of this chart entirely. Akron and every remote site now
     # run the same collector (base/collector/), which discovers these

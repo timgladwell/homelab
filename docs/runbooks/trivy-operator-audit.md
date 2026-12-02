@@ -150,7 +150,7 @@ flags, not by anything in git or in a rendered chart. If such a pod is rejected
 created, so there is nothing for the operator to scan and the workload simply
 shows 0/1 with no pod object. Check `kubectl get statefulset,deploy -A` for
 zero-ready workloads alongside the reports; that is the gap alerting covers
-(#214), not this.
+(#620), not this.
 
 `KSV-0040` specifically: check whether the operator resolves it per-namespace
 the way the check's name implies. If it passes on workloads in namespaces that
