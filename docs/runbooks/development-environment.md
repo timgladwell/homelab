@@ -15,8 +15,25 @@ here touches a cluster.
 1. **Install the validation tools** at the versions pinned in
    `.github/workflows/validate.yml`, which is what CI runs: `flux`, `kustomize`,
    `kubeconform`, `kube-score`, `trivy`, `conftest`, `yamllint`, `alloy`,
-   `flate`, `helm`, `uv`, `ruff`, `shellcheck` and `python3`, plus `sops` and `age`. `helm` is not pinned:
+   `promtool`, `flate`, `helm`, `uv`, `ruff`, `shellcheck` and `python3`, plus `sops` and `age`. `helm` is not pinned:
    step 15 only reads chart metadata with it, and CI uses the runner's.
+   - `promtool` from the Prometheus release the kube-prometheus-stack chart
+     deploys; step 20 names the version if yours differs. Homebrew's
+     `prometheus` carries only the latest, so install the release instead. Check
+     the download against the release's `sha256sums.txt`:
+
+     ```bash
+     v=3.16.0   # the version step 20 asks for
+     a=darwin-$(uname -m | sed 's/x86_64/amd64/')
+     curl -fsSLO "https://github.com/prometheus/prometheus/releases/download/v$v/prometheus-$v.$a.tar.gz"
+     curl -fsSLO "https://github.com/prometheus/prometheus/releases/download/v$v/sha256sums.txt"
+     grep "prometheus-$v.$a.tar.gz" sha256sums.txt | shasum -a 256 -c
+     tar -xzf "prometheus-$v.$a.tar.gz" --strip-components=1 "prometheus-$v.$a/promtool"
+     mv promtool ~/.local/bin/
+     ```
+
+     After a chart upgrade that moves Prometheus, step 20 fails until this is
+     rerun with the new version.
    - The `flux` pin tracks what the clusters run, not the newest release; see
      [Flux Upgrades](flux-upgrades.md).
    - `brew install grafana/grafana/alloy` — plain `brew install alloy` is an
@@ -137,7 +154,7 @@ lockfile is also what the Job installs, so a change to it re-runs the Job.
 ```
 
 Or one group of them, as each CI job does: `manifests` (build, schema,
-policy, chart render, the trivy scans), `repo` (yamllint, shellcheck and the
+policy, chart render, the trivy scans, Prometheus rules), `repo` (yamllint, shellcheck and the
 repo invariants) or `python` (tests and lockfiles). A Python-only change needs only
 `./scripts/validate-k3s.sh python`, which needs none of the cluster tools.
 
@@ -160,6 +177,36 @@ flate diff all -p clusters/akron --base origin/main   # what this branch changes
 
 Every PR also gets the `flate diff` as a comment. Use `flate`, not `flux-local`,
 which is deprecated and segfaults on current Flux.
+
+**Test an alert rule.** A test is a `<name>.test.yaml` beside the rules it
+tests, in `sites/akron/monitoring-config/prometheus-rules/`, and step 20 runs
+every one with `promtool test rules`. It names the rule files it needs as
+they're named there, feeds input series, and states what fires when, with
+which labels and annotations
+([format](https://prometheus.io/docs/prometheus/latest/configuration/unit_testing_rules/)):
+
+```yaml
+rule_files: [sites.yaml]
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'some_metric{site="eastbank"}'
+        values: '1x29 _x50'          # 30 samples, then 50 minutes of silence
+    alert_rule_test:
+      - eval_time: 45m
+        alertname: SomeAlert
+        exp_alerts:
+          - exp_labels: {site: eastbank, severity: critical}
+```
+
+Test the edges that matter: when it starts firing (`for:`), when it stops
+(`keep_firing_for:`), and an input that must not fire. Run step 20 alone after
+step 15 has rendered (it reads the Prometheus version from the render):
+
+```bash
+./scripts/validate/manifests/15-chart-render.sh && ./scripts/validate/manifests/20-prometheus-rules.sh
+```
 
 **Review a chart bump by the app it deploys, not the chart.** A chart's release
 notes and Renovate's compare link describe the chart repository, which may

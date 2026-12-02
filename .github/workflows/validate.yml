@@ -165,6 +165,32 @@ jobs:
           echo "alloy chart $versions deploys Alloy $app"
           echo "ALLOY_VERSION=$app" >> "$GITHUB_ENV"
 
+      # Step 20 checks rules with the promtool of the Prometheus that runs them,
+      # which the kube-prometheus-stack chart decides. Derived like Alloy's, so
+      # there is no second pin; step 20 fails if the rendered Prometheus differs.
+      - name: Resolve Prometheus version from kube-prometheus-stack
+        timeout-minutes: 7
+        run: |
+          set -euo pipefail
+          chart=$(grep -A3 'chart: kube-prometheus-stack$' sites/akron/monitoring/kube-prometheus-stack.yaml \
+            | sed -n 's/^ *version: "\(.*\)"$/\1/p')
+          for delay in 1 2 4 8 16 32 64 128 fail; do
+            if app=$(helm show values kube-prometheus-stack \
+                --repo https://prometheus-community.github.io/helm-charts --version "$chart" \
+                | sed -n '/repository: prometheus\/prometheus$/{n;s/^ *tag: v\([0-9.]*\).*/\1/p;}'); then
+              break
+            fi
+            [[ $delay == fail ]] && exit 1
+            echo "helm show values failed, retrying in ${delay}s"
+            sleep "$delay"
+          done
+          if [[ -z "$app" ]]; then
+            echo "::error::no Prometheus image tag found in kube-prometheus-stack $chart's values"
+            exit 1
+          fi
+          echo "kube-prometheus-stack $chart deploys Prometheus $app"
+          echo "PROMETHEUS_VERSION=$app" >> "$GITHUB_ENV"
+
       # For substitute.py (step 3) and chart_sources.py (step 15), at the minor
       # the python job tests them on. Also gives pip a writable environment:
       # the runner's system python is PEP 668 externally-managed, so installing
@@ -239,6 +265,11 @@ jobs:
           unzip -q alloy.zip && mv alloy-linux-amd64 "$HOME/.local/bin/alloy"
           chmod +x "$HOME/.local/bin/alloy"
 
+          curl -fsSL -o prometheus.tar.gz \
+            "https://github.com/prometheus/prometheus/releases/download/v${PROMETHEUS_VERSION}/prometheus-${PROMETHEUS_VERSION}.linux-amd64.tar.gz"
+          tar -xzf prometheus.tar.gz --strip-components=1 "prometheus-${PROMETHEUS_VERSION}.linux-amd64/promtool"
+          mv promtool "$HOME/.local/bin/"
+
           # Libraries, not applications, so they go into the environment
           # substitute.py actually runs in rather than a pipx venv.
           PYYAML_FORCE_LIBYAML=0 pip install --require-hashes -r "$GITHUB_WORKSPACE/requirements-dev.txt"
@@ -252,6 +283,7 @@ jobs:
           trivy --version | head -1
           conftest --version | head -1
           alloy --version | head -1
+          promtool --version | head -1
           flate --version
           python3 --version
           python3 -c 'import yaml; print("PyYAML", yaml.__version__)'
