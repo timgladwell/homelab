@@ -24,11 +24,14 @@ def make_issue(number=1, **overrides):
         "body": "## Done when\n\nIt works.",
         "author": {"__typename": "User"},
         "labels": {"nodes": []},
-        "parent": {"number": 99, "state": "OPEN"},
+        "parent": {"number": 99, "state": "OPEN", "title": "A project"},
         "createdAt": "2026-01-01T00:00:00Z",
-        "subIssues": {"totalCount": 0},
-        "comments": {"nodes": []},
+        "updatedAt": "2026-11-20T00:00:00Z",
+        "subIssues": {"totalCount": 0, "nodes": []},
+        "comments": {"totalCount": 0, "nodes": []},
+        "latest": {"nodes": []},
         "userContentEdits": {"nodes": []},
+        "timelineItems": {"nodes": []},
     }
     return issue | overrides
 
@@ -176,8 +179,56 @@ class Report(unittest.TestCase):
     def test_gh_failing_is_not_reported_as_nothing_to_groom(self):
         error = subprocess.CalledProcessError(1, "gh")
         with mock.patch.object(grooming, "fetch_issues", side_effect=error), mock.patch("builtins.print") as printed:
-            self.assertEqual(grooming.main(), 1)
+            self.assertEqual(grooming.main([]), 1)
         self.assertNotIn("Nothing to groom", str(printed.mock_calls))
+
+
+class Digest(unittest.TestCase):
+    def test_says_what_would_otherwise_be_looked_up(self):
+        issue = make_issue(
+            7,
+            labels=labelled("quick"),
+            subIssues={"totalCount": 3, "nodes": [{"state": "OPEN"}, {"state": "CLOSED"}, {"state": "OPEN"}]},
+            comments={"totalCount": 4, "nodes": []},
+            latest={"nodes": [{"createdAt": "2026-11-30T09:00:00Z", "body": "Still\n\nhappening."}]},
+            timelineItems={"nodes": [{"source": {"number": 12, "title": "A fix", "state": "MERGED"}}, {}]},
+        )
+        self.assertEqual(
+            grooming.digest(issue),
+            [
+                "### #7 Issue 7\n",
+                "quick · opened 2026-01-01 · last change 2026-11-20 · 4 comments",
+                "- Parent: #99 A project (open)",
+                "- Children: 2 of 3 open",
+                "- Mentioned by: #12 A fix (merged)",
+                "- Starts: ## Done when It works.",
+                "- Latest comment, 2026-11-30: Still happening.",
+                "",
+            ],
+        )
+
+    def test_leaves_out_what_an_issue_doesnt_have(self):
+        lines = grooming.digest(make_issue(parent=None))
+        self.assertEqual(lines[1], "no labels · opened 2026-01-01 · last change 2026-11-20 · 0 comments")
+        self.assertFalse(any(line.startswith(("- Parent", "- Children", "- Mentioned", "- Latest")) for line in lines))
+
+    def test_excerpts_drop_the_attribution_and_stop_at_a_word(self):
+        text = "🤖 *Posted by Claude via @timgladwell's account.*\n\n" + "word " * 200
+        short = grooming.excerpt(text)
+        self.assertTrue(short.startswith("word word"))
+        self.assertTrue(short.endswith("word …"))
+        self.assertLessEqual(len(short), grooming.EXCERPT + 2)
+
+    def test_each_listed_issue_is_described_once(self):
+        issue = make_issue(5, parent=None, body="No criteria.")
+        text = grooming.report(grooming.groom([issue], TODAY), with_digest=True)
+        self.assertEqual(text.count("- #5 Issue 5"), 2)
+        self.assertEqual(text.count("### #5 Issue 5"), 1)
+        self.assertIn("## Digest (1)", text)
+
+    def test_no_digest_unless_asked(self):
+        text = grooming.report(grooming.groom([make_issue(5, parent=None)], TODAY))
+        self.assertNotIn("Digest", text)
 
 
 if __name__ == "__main__":

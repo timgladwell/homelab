@@ -327,7 +327,7 @@ repeat reopens the old issue.
 | A question that decides other work | Makes it a child of that project |
 | A trend still accumulating | Keeps it, labelled `observation`, with a date to look again |
 
-A grooming session starts from `scripts/backlog-grooming.py`, which lists issues
+A grooming session starts from `scripts/backlog-grooming.py --digest`, which lists issues
 with no parent, no *Done when*, a burst of edits, growth or comments, and a look-again
 date that has passed. The date is a line in the issue's body:
 `**Look again:** 2026-12-31`. A task that fits in about 15 minutes is labelled
