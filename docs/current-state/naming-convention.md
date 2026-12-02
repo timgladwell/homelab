@@ -329,11 +329,11 @@ from the standardisation in [ADR 0008](../adr/0008-what-observability-collects.m
 | Metric | Labels | Defined in |
 | --- | --- | --- |
 | `zerpzorp_deployment_timestamp_seconds` | `site`, `revision`, `sha`, `event` = `started` | `sites/akron/monitoring/loki-rules/deployment.yaml` |
-| | `event` = `finished`, `failed` | `additionalPrometheusRulesMap` in `sites/akron/monitoring/kube-prometheus-stack.yaml` |
+| | `event` = `finished`, `failed` | `sites/akron/monitoring-config/prometheus-rules/deployment.yaml` |
 | `zerpzorp_deployment_kustomization_timestamp_seconds` | `site`, `name`, `revision`, `sha`, `event` = `applied`, `failed` | `sites/akron/monitoring/loki-rules/deployment.yaml` |
-| `zerpzorp_deployment_duration_seconds` | `site`, `revision`, `sha` | `additionalPrometheusRulesMap` |
-| `zerpzorp_deployment_kustomizations` | `site`, `revision`, `sha`, `state` = `expected`, `applied`, `failed` | `additionalPrometheusRulesMap` |
-| `zerpzorp_host_timestamp_seconds` | `site`, `host`, `event` = `booted` | `additionalPrometheusRulesMap` |
+| `zerpzorp_deployment_duration_seconds` | `site`, `revision`, `sha` | `sites/akron/monitoring-config/prometheus-rules/deployment.yaml` |
+| `zerpzorp_deployment_kustomizations` | `site`, `revision`, `sha`, `state` = `expected`, `applied`, `failed` | `sites/akron/monitoring-config/prometheus-rules/deployment.yaml` |
+| `zerpzorp_host_timestamp_seconds` | `site`, `host`, `event` = `booted` | `sites/akron/monitoring-config/prometheus-rules/boots.yaml` |
 | | `site`, `host`, `action`, `reason_given`, `occurrence`, `event` = `shutdown_requested` | `sites/akron/monitoring/loki-rules/host.yaml` |
 | | `site`, `host`, `device`, `occurrence`, `event` = `link_down`, `link_up`, `address_lost`, `address_acquired` | `sites/akron/monitoring/loki-rules/host.yaml` |
 | | `site`, `host`, `code`, `status`, `occurrence`, `event` = `k3s_exited` | `sites/akron/monitoring/loki-rules/host.yaml` |
@@ -343,7 +343,7 @@ from the standardisation in [ADR 0008](../adr/0008-what-observability-collects.m
 | `zerpzorp_disk_temperature_sensor_celsius` | `site`, `instance`, `device`, `serial`, `sensor` (1, 2, … as `smartctl -A` numbers them) | `host/disk-health/disk_health.py` |
 | `zerpzorp_disk_info` | `site`, `instance`, `device`, `serial`, `model`, `firmware` | `host/disk-health/disk_health.py` |
 | `zerpzorp_gateway_timestamp_seconds` | `site`, `network_site`, `host`, `occurrence`, `source` = `kernel`, `event` = `booted` | `sites/akron/monitoring/loki-rules/gateway.yaml` |
-| | `site` (`eastbank`, Unpoller's), `network_site`, `source` = `uptime`, `event` = `booted` | `additionalPrometheusRulesMap` |
+| | `site` (`eastbank`, Unpoller's), `network_site`, `source` = `uptime`, `event` = `booted` | `sites/akron/monitoring-config/prometheus-rules/boots.yaml` |
 | | `site`, `network_site`, `host`, `occurrence`, `event` = `power_lost`, `booted_after_power_loss`, `protect_restarted`, `config_applied` | `sites/akron/monitoring/loki-rules/gateway.yaml` |
 | | `site`, `network_site`, `host`, `application`, `version`, `occurrence`, `event` = `application_updated` | `sites/akron/monitoring/loki-rules/gateway.yaml` |
 | | `site`, `network_site`, `host`, `application` (`Network`, `Protect`), `occurrence`, `event` = `application_started` | `sites/akron/monitoring/loki-rules/gateway.yaml` |

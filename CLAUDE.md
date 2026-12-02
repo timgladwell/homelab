@@ -96,7 +96,8 @@ the UniFi site, `sites/<site>/`, `clusters/<site>/` and `SITE_NAME`.
 ```
 base/<component>/        site-agnostic; ${VAR} for anything per-site
 sites/<site>/<layer>/    one directory per Flux Kustomization: infrastructure,
-                         infrastructure-config, dns-config, monitoring, apps
+                         infrastructure-config, dns-config, monitoring,
+                         monitoring-config, apps
 clusters/common/         network-vars.yaml — estate-wide variables
 clusters/<site>/         flux-system/ (do not edit), cluster-vars.yaml, and the
                          Flux Kustomization objects

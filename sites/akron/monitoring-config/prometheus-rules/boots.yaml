@@ -1,0 +1,52 @@
+---
+# Boots that come from metrics (#648), beside the log-derived events in
+# loki-rules/. Each is one series per machine, valued at its latest
+# boot, so successive boots are successive values. Like the Loki events,
+# a series ends 24h after its boot. Nothing here pairs events into
+# periods: that needs more than a latest-of-each match to be accurate,
+# and is left for later (#718).
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: boots
+spec:
+  groups:
+    - name: boots
+      interval: 30s
+      rules:
+        # node_boot_time_seconds already holds it. label_join copies
+        # instance into host (the journal events' label).
+        - record: zerpzorp_host_timestamp_seconds
+          labels:
+            event: booted
+          expr: |
+            max by (site, host) (
+              label_join(node_boot_time_seconds > time() - 86400, "host", "", "instance"))
+        # The console's boot from Unpoller's uptime, beside the one from
+        # its kernel line (loki-rules/gateway.yaml, `source="kernel"`);
+        # both are kept until one is shown the better source (#718).
+        # Uptime only falls at a boot. Unpoller serves a value polled up
+        # to 5 minutes earlier, so sample time minus uptime overstates
+        # the boot by that age; the minimum over the window is the
+        # freshest poll, within ~30 s once a few polls have landed (an
+        # hour or two after the boot, 2026-11-05). The [24h] subquery
+        # also picks up samples that arrive late after an outage.
+        # Known wrong readings: Unpoller keeps serving the last poll
+        # while the console is down. It also exports 0 when the Network
+        # app has no stats for the console (#390): after Akron's reboot
+        # on 2026-11-13, and for one sample while Lottage's Network app
+        # restarted on 2026-11-19, which read as a boot (#718). The Network
+        # app starts minutes into a boot, so a real uptime is never 0;
+        # 0 is dropped.
+        # shortcut: a second boot within 24h of the first is hidden until the first
+        # ages out; the uptime series still shows it, and the kernel source doesn't hide it.
+        - record: zerpzorp_gateway_timestamp_seconds
+          labels:
+            event: booted
+            source: uptime
+          expr: |
+            min by (site, network_site) (
+              min_over_time((
+                timestamp(unpoller_device_uptime_seconds{type="udm"}) - unpoller_device_uptime_seconds{type="udm"}
+                and unpoller_device_uptime_seconds{type="udm"} > 0 < 86400
+              )[24h:30s]))

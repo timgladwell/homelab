@@ -1,0 +1,24 @@
+---
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: monitoring
+# What the monitoring stack evaluates, apart from the stack itself: our
+# Prometheus and Loki rules. The stack's own deployment (charts, ingest,
+# dashboards) is the monitoring layer.
+#
+# The layer dependsOn monitoring because a PrometheusRule needs the CRD that
+# kube-prometheus-stack installs (ADR 0004, as infrastructure-config does for
+# infrastructure). In the monitoring layer itself it would fail a fresh
+# cluster with `no matches for kind`. Loki's rules have no such need, and live
+# here so that all our rules are in one place.
+#
+# prometheus-rules/: one PrometheusRule per domain, which the operator loads
+# without a restart (the chart's ruleSelector takes every one in this
+# namespace). The chart's own default rules stay in its values.
+# loki-rules/: one ConfigMap per domain, loaded by Loki's rules sidecar.
+#
+# This layer has no Flux substitution, so PromQL and LogQL can use `$` freely.
+resources:
+  - prometheus-rules/deployment.yaml
+  - prometheus-rules/boots.yaml
+  - ./loki-rules

@@ -179,7 +179,7 @@ spec:
     # a restart, so tuning a rule doesn't interrupt ingest. It is the chart's
     # only rule route in Monolithic mode: `ruler.directories` mounts a ConfigMap
     # that this chart renders only for distributed mode. The rules are
-    # sites/akron/monitoring/loki-rules/, generated in kustomization.yaml.
+    # sites/akron/monitoring-config/loki-rules/, generated in its kustomization.yaml.
     sidecar:
       rules:
         enabled: true

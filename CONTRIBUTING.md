@@ -196,6 +196,16 @@ How options are compared, for an ADR and for any smaller design choice in a PR:
     moved it into a Component of its own.
   - **It finds assumptions; it does not justify building for the future.** A
     one-off special case (Lottage on docker) is not a target to design for.
+- **Consistency is a requirement, not a nicety.** Nobody holds every detail of
+  a large system in their head. People reason about a change from a mental
+  model: "our rules live in `monitoring-config`", "a CR goes in the layer after
+  the one that installs its CRD". Every exception is one more detail to
+  remember, and the one that's forgotten is where a change breaks. So an
+  option that breaks a pattern carries that cost in the comparison, and a
+  change made only to restore a pattern can justify a small cost of its own:
+  #802 moved `loki-rules/` into `monitoring-config` with the Prometheus rules,
+  though Loki's rules need no CRD, at the price of a few minutes without them
+  on deploy.
 
 ## Runbooks
 
