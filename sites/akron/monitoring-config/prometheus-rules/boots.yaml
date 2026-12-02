@@ -15,9 +15,7 @@ spec:
       interval: 30s
       rules:
         # node_boot_time_seconds already holds it. label_join copies
-        # instance into host (the journal events' label) without a `$`,
-        # which Flux's substitution of this file would take for a
-        # variable (#172).
+        # instance into host (the journal events' label).
         - record: zerpzorp_host_timestamp_seconds
           labels:
             event: booted

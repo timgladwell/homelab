@@ -12,7 +12,7 @@ spec:
   groups:
     - name: deployment
       # Matches the scrape interval and the Loki rules (#648); the global
-      # evaluationInterval below is 60s.
+      # evaluationInterval (kube-prometheus-stack.yaml) is 60s.
       interval: 30s
       rules:
         # How many Kustomizations the site has, for every commit it
