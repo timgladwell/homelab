@@ -4,7 +4,7 @@
 # duration, counts) needs gotk_resource_info, so it is a Prometheus rule:
 # monitoring-config/prometheus-rules/deployment.yaml, which reads
 # what these rules write. Loki's ruler loads this file through the rules
-# sidecar (loki.yaml) and remote-writes the results into Prometheus.
+# sidecar (monitoring/loki.yaml) and remote-writes the results into Prometheus.
 #
 # Names follow docs/current-state/naming-convention.md, *Metrics*: every
 # event series has the event's own timestamp (unix seconds, from the log

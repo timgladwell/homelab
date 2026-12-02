@@ -1,7 +1,7 @@
 ---
-# Deploys custom resources that need the monitoring layer's CRDs, starting
-# with Prometheus rules. Runs after monitoring, whose wait: true means
-# kube-prometheus-stack, and so its CRDs, is installed first.
+# Deploys our Prometheus and Loki rules. Runs after monitoring, whose
+# wait: true means kube-prometheus-stack, and so the PrometheusRule CRD, is
+# installed first.
 #
 # No decryption and no postBuild substitution: nothing here is secret or
 # varies by variable, and PromQL must reach Prometheus untouched.
