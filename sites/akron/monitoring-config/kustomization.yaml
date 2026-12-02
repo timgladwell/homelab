@@ -21,4 +21,5 @@ namespace: monitoring
 resources:
   - prometheus-rules/deployment.yaml
   - prometheus-rules/boots.yaml
+  - prometheus-rules/sites.yaml
   - ./loki-rules

@@ -1,0 +1,44 @@
+---
+# Whether each site's metrics are reaching Prometheus (#783). Akron's own
+# Prometheus or Alertmanager being down is the dead-man's switch.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: sites
+spec:
+  groups:
+    - name: sites
+      rules:
+        # The collector's heartbeat: one line per site that sends metrics, and
+        # a new site adds one (docs/runbooks/bootstrap-new-remote-site.md). The
+        # series is the collector's own remote-write metric, the first half of
+        # send lag, so it arrives while the collector and its path to
+        # Prometheus work, whatever else the site collects. Akron's collector
+        # is covered too. Don't key on `up` from any job: Prometheus's own
+        # scrapes also carry site="akron" and would hide Akron's collector.
+        # One term per site, not a regex: absent_over_time over a regex
+        # returns nothing while any site matches, and drops `site`.
+        - alert: SiteQuiet
+          expr: |
+            absent_over_time(prometheus_remote_storage_highest_timestamp_in_seconds{
+              site="akron", job="alloy", instance="collector-0"}[10m])
+            or absent_over_time(prometheus_remote_storage_highest_timestamp_in_seconds{
+              site="eastbank", job="alloy", instance="collector-0"}[10m])
+          # Covers Prometheus restarting before a site's backlog drains
+          # (#781, unknown 3).
+          for: 5m
+          # A path that reconnects briefly, drains, and drops again stays one
+          # alert (ADR 0006, *Lifecycle*).
+          keep_firing_for: 10m
+          labels:
+            severity: critical
+          annotations:
+            summary: "No metrics from {{ .Labels.site }} have reached Prometheus for over 10 minutes."
+            description: >-
+              Nothing from {{ .Labels.site }} is being stored, and its alerts
+              can't fire. The site, its collector, the path to Akron, or
+              Prometheus's ingest has failed: this alert can't tell which. The
+              collector buffers about 24h, so data is lost only if it lasts
+              longer.
+            runbook_url: >-
+              https://github.com/timgladwell/homelab/blob/main/docs/runbooks/forwarding-path-recovery.md

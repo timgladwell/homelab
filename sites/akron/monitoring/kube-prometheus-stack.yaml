@@ -313,7 +313,7 @@ spec:
             # test delivery.
             - receiver: slack
               matchers:
-                - alertname =~ "SlackDeliveryTest"
+                - alertname =~ "SlackDeliveryTest|SiteQuiet"
               # One message per alert and site, so a resolution names what
               # resolved.
               group_by: [alertname, site]
