@@ -1,15 +1,21 @@
 #!/usr/bin/env python3
 """List the open issues a backlog grooming session should look at.
 
-    scripts/backlog-grooming.py
+    scripts/backlog-grooming.py             the questions, one line per issue
+    scripts/backlog-grooming.py --digest    and a digest of each issue listed
 
 Reads every open issue through `gh` and prints the ones CONTRIBUTING's
 *Capturing* section asks about. It only reads, and a listed issue is a question
 to answer, not a fault: a well understood issue needs no parent, for example.
 
+The digest is what a session would otherwise look up issue by issue: labels,
+dates, parent and children, the issues and PRs that mention it, and the start
+of its body and of its latest comment.
+
 Needs `gh`, logged in. Standard library only.
 """
 
+import argparse
 import datetime
 import json
 import re
@@ -26,13 +32,24 @@ query($owner: String!, $repo: String!, $endCursor: String) {
     issues(first: 20, after: $endCursor, states: OPEN) {
       pageInfo { hasNextPage endCursor }
       nodes {
-        number title body createdAt
+        number title body createdAt updatedAt
         author { __typename }
         labels(first: 20) { nodes { name } }
-        parent { number state }
-        subIssues(first: 1) { totalCount }
-        comments(last: 100) { nodes { createdAt } }
+        parent { number state title }
+        subIssues(first: 50) { totalCount nodes { state } }
+        comments(last: 100) { totalCount nodes { createdAt } }
+        latest: comments(last: 1) { nodes { createdAt body } }
         userContentEdits(first: 100) { nodes { createdAt diff } }
+        timelineItems(last: 10, itemTypes: [CROSS_REFERENCED_EVENT]) {
+          nodes {
+            ... on CrossReferencedEvent {
+              source {
+                ... on Issue { number title state }
+                ... on PullRequest { number title state }
+              }
+            }
+          }
+        }
       }
     }
   }
@@ -54,6 +71,11 @@ WINDOW_DAYS = 30
 MANY_EDITS = 8
 GROWTH = 1.5
 ACTIVE_DAYS = 6
+
+# Enough of a body or comment to say what it is about, without the whole text.
+EXCERPT = 400
+# The attribution line on Claude's posts says nothing about the issue.
+ATTRIBUTION = re.compile(r"^🤖 \*Posted by Claude[^\n]*\n*")
 
 
 def fetch_issues():
@@ -171,11 +193,48 @@ def groom(issues, today):
     return questions
 
 
-def report(questions):
+def excerpt(text):
+    """Shorten a body or comment to one line of about EXCERPT characters."""
+    flat = " ".join(ATTRIBUTION.sub("", text or "").split())
+    return flat if len(flat) <= EXCERPT else flat[:EXCERPT].rsplit(" ", 1)[0] + " …"
+
+
+def digest(issue):
+    """Describe one issue in a few lines, so it needn't be looked up.
+
+    Args:
+        issue (dict): One issue, as `fetch_issues` returns it.
+
+    Returns:
+        list[str]: Markdown lines, starting with the issue's heading.
+    """
+    labels = ", ".join(label["name"] for label in issue["labels"]["nodes"]) or "no labels"
+    comments = issue["comments"]["totalCount"]
+    lines = [
+        f"### #{issue['number']} {issue['title']}\n",
+        f"{labels} · opened {issue['createdAt'][:10]} · last change {issue['updatedAt'][:10]} · {comments} comments",
+    ]
+    if parent := issue["parent"]:
+        lines.append(f"- Parent: #{parent['number']} {parent['title']} ({parent['state'].lower()})")
+    if children := issue["subIssues"]["nodes"]:
+        still_open = sum(child["state"] == "OPEN" for child in children)
+        lines.append(f"- Children: {still_open} of {issue['subIssues']['totalCount']} open")
+    sources = [item["source"] for item in issue["timelineItems"]["nodes"] if item.get("source")]
+    if sources:
+        mentions = "; ".join(f"#{s['number']} {s['title']} ({s['state'].lower()})" for s in sources)
+        lines.append(f"- Mentioned by: {mentions}")
+    lines.append(f"- Starts: {excerpt(issue['body'])}")
+    if latest := issue["latest"]["nodes"]:
+        lines.append(f"- Latest comment, {latest[0]['createdAt'][:10]}: {excerpt(latest[0]['body'])}")
+    return [*lines, ""]
+
+
+def report(questions, with_digest=False):
     """Format the questions as Markdown.
 
     Args:
         questions (dict): What `groom` returns.
+        with_digest (bool): Also describe each issue listed, once each.
 
     Returns:
         str: The report, with a section for each question that has any issues.
@@ -188,21 +247,34 @@ def report(questions):
         for issue, detail in found:
             lines.append(f"- #{issue['number']} {issue['title']}" + (f" ({detail})" if detail else ""))
         lines.append("")
-    return "\n".join(lines) if lines else "Nothing to groom.\n"
+    if not lines:
+        return "Nothing to groom.\n"
+    if with_digest:
+        listed = {issue["number"]: issue for found in questions.values() for issue, _ in found}
+        lines.append(f"## Digest ({len(listed)})\n")
+        for number in sorted(listed):
+            lines += digest(listed[number])
+    return "\n".join(lines)
 
 
-def main():
+def main(argv=None):
     """Print the report.
+
+    Args:
+        argv (list[str] | None): The command-line arguments, for tests.
 
     Returns:
         int: The exit status, non-zero when GitHub couldn't be read.
     """
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--digest", action="store_true", help="also describe each issue listed")
+    args = parser.parse_args(argv)
     try:
         issues = fetch_issues()
     except (OSError, subprocess.CalledProcessError) as exc:
         print(f"✗ Couldn't read the issues: {exc}", file=sys.stderr)
         return 1
-    print(report(groom(issues, datetime.date.today())))
+    print(report(groom(issues, datetime.date.today()), with_digest=args.digest))
     return 0
 
 
