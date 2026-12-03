@@ -1,0 +1,40 @@
+---
+# Whether each site's DNS answers (#790), from the probes each site's collector
+# runs against its own Pi-hole (base/collector/collector.alloy, "Whether this
+# site's DNS answers"). A failure arrives as data carrying its `site`, so a new
+# site is covered without an edit here. A site whose results stop arriving is
+# SiteQuiet (sites.yaml), not these.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: dns
+spec:
+  groups:
+    - name: dns
+      rules:
+        # The service, not its parts (ADR 0006, *What earns an alert*): one
+        # alert whichever of Pi-hole, Unbound or the path between them broke.
+        # Two symptoms, named by `probe`:
+        #   local_name   internal names fail; needs nothing upstream.
+        #   public_name  public names fail while 1.1.1.1 answers them directly,
+        #                so an internet outage doesn't fire it.
+        - alert: DnsQueriesFailing
+          expr: |
+            probe_success{job="dns-probe", probe="local_name"} == 0
+            or (
+              probe_success{job="dns-probe", probe="public_name"} == 0
+              and on (site) probe_success{job="dns-probe", probe="internet"} == 1
+            )
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: >-
+              {{ .Labels.site }}'s DNS isn't resolving
+              {{ if eq .Labels.probe "local_name" }}internal{{ else }}public{{ end }} names.
+            description: >-
+              Queries to {{ .Labels.site }}'s DNS server ({{ .Labels.instance }})
+              for {{ if eq .Labels.probe "local_name" }}a name it holds itself{{ else }}a
+              public name that 1.1.1.1 still answers{{ end }} have failed for over
+              5 minutes. Pi-hole, Unbound or the path between them is failing:
+              start with the pods in the dns namespace.
