@@ -34,6 +34,8 @@ tests:
                 holds itself have failed for over 5 minutes. Pi-hole, Unbound
                 or the path between them is failing: start with the pods in
                 the dns namespace.
+              runbook_url: >-
+                https://github.com/timgladwell/homelab/blob/main/docs/runbooks/dns-queries-failing.md
           - exp_labels:
               severity: critical
               job: dns-probe
@@ -47,6 +49,8 @@ tests:
                 that 1.1.1.1 still answers have failed for over 5 minutes.
                 Pi-hole, Unbound or the path between them is failing: start
                 with the pods in the dns namespace.
+              runbook_url: >-
+                https://github.com/timgladwell/homelab/blob/main/docs/runbooks/dns-queries-failing.md
       - eval_time: 35m
         alertname: DnsQueriesFailing
         exp_alerts: []
@@ -84,6 +88,8 @@ tests:
                 name that 1.1.1.1 still answers have failed for over 5
                 minutes. Pi-hole, Unbound or the path between them is
                 failing: start with the pods in the dns namespace.
+              runbook_url: >-
+                https://github.com/timgladwell/homelab/blob/main/docs/runbooks/dns-queries-failing.md
 
   # The WAN down at 10..29m: public names fail at Pi-hole and at 1.1.1.1
   # alike. Nothing fires; at Akron the dead-man's switch reports it.
