@@ -1,0 +1,432 @@
+// What this site's Kubernetes serves: every pod's metrics, the kubelet,
+// cAdvisor and the apiserver. One file of the collector's configuration
+// (kustomization.yaml); the writers it forwards to are in collector.alloy.
+
+// Shared by the stanzas below and by sites' own files (Unpoller's uses pods).
+discovery.kubernetes "pods" {
+  role = "pod"
+}
+
+discovery.kubernetes "nodes" {
+  role = "node"
+}
+
+discovery.kubernetes "endpoints" {
+  role = "endpoints"
+}
+
+// ---------------------------------------------------------------
+// Every pod's metrics, collected by default (ADR 0008). Every metric a
+// target serves is kept; tuning is dropping what measurement shows isn't
+// useful, each with a DROP tag, never listing what to keep.
+//
+// Finding the targets is a separate question, answered two ways:
+//
+// - By default, a container port whose name is one of the common
+//   conventions: metrics, http-metrics, http-prom (Flux), metricshttps
+//   (MetalLB, behind kube-rbac-proxy). That needs no per-workload setup.
+// - A straggler, whose port is named anything else, is declared with
+//   the prometheus.io/scrape, prometheus.io/port and optional
+//   prometheus.io/path pod annotations.
+//
+// Don't widen the name list to catch a straggler: a looser pattern
+// starts catching ports that aren't metrics. Add a name only when it is
+// a convention many charts share. Anything kube-prometheus-stack's own
+// ServiceMonitors already scrape at Akron (Grafana, Prometheus,
+// Alertmanager, the operator) must not be annotated, or it is collected
+// twice.
+//
+// job is the pod's app.kubernetes.io/name, else its `app` label, else
+// the container name; instance is the pod name. The exceptions below
+// keep the job and instance the dashboards already select on. Unpoller
+// names its port `tcp`, so its site's own stanza is the only one that
+// scrapes it (sites/eastbank/monitoring/unpoller/unpoller.alloy).
+//
+// Useful collector series: send lag (the query is in
+// docs/runbooks/forwarding-path-recovery.md),
+// prometheus_remote_storage_samples_failed_total and
+// go_memstats_heap_inuse_bytes. samples_pending doesn't track the backlog
+// (#522). The collector's failure hides every
+// other signal, so it must not be the one component nobody watches.
+// ---------------------------------------------------------------
+discovery.relabel "named_metrics_ports" {
+  targets = discovery.kubernetes.pods.targets
+
+  // kube-state-metrics serves the cluster's object state on `http`, and
+  // only its own telemetry on `metrics`. This regex is repeated in
+  // annotated_metrics_ports, so no port is collected by both.
+  rule {
+    source_labels = ["__meta_kubernetes_pod_label_app_kubernetes_io_name", "__meta_kubernetes_pod_container_port_name"]
+    regex         = "kube-state-metrics;http|[^;]*;(metrics|http-metrics|http-prom|metricshttps)"
+    action        = "keep"
+  }
+}
+
+// shortcut: the annotated port must be declared in the pod spec, and is
+// scraped over plain HTTP. Read prometheus.io/scheme, or rewrite
+// __address__ from the annotation, when a straggler needs either.
+discovery.relabel "annotated_metrics_ports" {
+  targets = discovery.kubernetes.pods.targets
+
+  rule {
+    source_labels = ["__meta_kubernetes_pod_label_app_kubernetes_io_name", "__meta_kubernetes_pod_container_port_name"]
+    regex         = "kube-state-metrics;http|[^;]*;(metrics|http-metrics|http-prom|metricshttps)"
+    action        = "drop"
+  }
+
+  rule {
+    source_labels = ["__meta_kubernetes_pod_annotation_prometheus_io_scrape"]
+    regex         = "true"
+    action        = "keep"
+  }
+
+  // One target per declared port, so keep only the annotated one.
+  rule {
+    source_labels = ["__meta_kubernetes_pod_container_port_number"]
+    target_label  = "__meta_kubernetes_pod_annotation_prometheus_io_port"
+    action        = "keepequal"
+  }
+
+  rule {
+    source_labels = ["__meta_kubernetes_pod_annotation_prometheus_io_path"]
+    regex         = "(.+)"
+    target_label  = "__metrics_path__"
+  }
+}
+
+discovery.relabel "pod_metrics" {
+  targets = array.concat(discovery.relabel.named_metrics_ports.output, discovery.relabel.annotated_metrics_ports.output)
+
+  // A completed Job's pod keeps its ports but serves nothing.
+  rule {
+    source_labels = ["__meta_kubernetes_pod_phase"]
+    regex         = "Succeeded|Failed"
+    action        = "drop"
+  }
+
+  // Lowest precedence first: each later rule overwrites only if its
+  // label is set.
+  rule {
+    source_labels = ["__meta_kubernetes_pod_container_name"]
+    target_label  = "job"
+  }
+
+  rule {
+    source_labels = ["__meta_kubernetes_pod_label_app"]
+    regex         = "(.+)"
+    target_label  = "job"
+  }
+
+  rule {
+    source_labels = ["__meta_kubernetes_pod_label_app_kubernetes_io_name"]
+    regex         = "(.+)"
+    target_label  = "job"
+  }
+
+  rule {
+    source_labels = ["__meta_kubernetes_pod_name"]
+    target_label  = "instance"
+  }
+
+  // Node name, not pod name, so the node-exporter-full dashboard keeps
+  // working across pod restarts.
+  rule {
+    source_labels = ["__meta_kubernetes_pod_label_app_kubernetes_io_name"]
+    regex         = "prometheus-node-exporter"
+    target_label  = "job"
+    replacement   = "node-exporter"
+  }
+
+  rule {
+    source_labels = ["__meta_kubernetes_pod_label_app_kubernetes_io_name", "__meta_kubernetes_pod_node_name"]
+    regex         = "prometheus-node-exporter;(.+)"
+    target_label  = "instance"
+  }
+
+  rule {
+    source_labels = ["__meta_kubernetes_pod_label_app_kubernetes_io_name", "__meta_kubernetes_pod_container_port_name"]
+    regex         = "kube-state-metrics;http"
+    target_label  = "instance"
+    replacement   = "kube-state-metrics"
+  }
+
+  rule {
+    source_labels = ["__meta_kubernetes_namespace", "__meta_kubernetes_pod_label_app"]
+    regex         = "dns;unbound"
+    target_label  = "instance"
+    replacement   = "unbound"
+  }
+
+  // cert-manager is three programs under one job. instance is the
+  // component, because a pod name would make a restart look like a new
+  // series (#323).
+  rule {
+    source_labels = ["__meta_kubernetes_namespace"]
+    regex         = "cert-manager"
+    target_label  = "job"
+    replacement   = "cert-manager"
+  }
+
+  rule {
+    source_labels = ["__meta_kubernetes_namespace", "__meta_kubernetes_pod_label_app_kubernetes_io_component"]
+    regex         = "cert-manager;(.+)"
+    target_label  = "instance"
+  }
+
+  rule {
+    source_labels = ["__meta_kubernetes_pod_container_port_name"]
+    regex         = "metricshttps"
+    target_label  = "__scheme__"
+    replacement   = "https"
+  }
+}
+
+// Split by scheme so the ServiceAccount token goes only to HTTPS
+// endpoints that ask for it, never in plaintext to every pod.
+discovery.relabel "pod_metrics_http" {
+  targets = discovery.relabel.pod_metrics.output
+
+  rule {
+    source_labels = ["__scheme__"]
+    regex         = "https"
+    action        = "drop"
+  }
+}
+
+discovery.relabel "pod_metrics_https" {
+  targets = discovery.relabel.pod_metrics.output
+
+  rule {
+    source_labels = ["__scheme__"]
+    regex         = "https"
+    action        = "keep"
+  }
+}
+
+prometheus.scrape "pods" {
+  targets         = discovery.relabel.pod_metrics_http.output
+  forward_to      = [prometheus.remote_write.default.receiver]
+  scrape_interval = "30s"
+}
+
+// MetalLB's kube-rbac-proxy accepts the collector's token, and serves a
+// self-signed certificate.
+prometheus.scrape "pods_https" {
+  targets           = discovery.relabel.pod_metrics_https.output
+  forward_to        = [prometheus.remote_write.default.receiver]
+  scrape_interval   = "30s"
+  scheme            = "https"
+  bearer_token_file = "/var/run/secrets/kubernetes.io/serviceaccount/token"
+
+  tls_config {
+    insecure_skip_verify = true
+  }
+}
+
+// ---------------------------------------------------------------
+// Kubelet and cAdvisor. Scraped directly on :10250 with the
+// ServiceAccount token; k3s serves a self-signed kubelet certificate,
+// hence insecure_skip_verify.
+// ---------------------------------------------------------------
+discovery.relabel "kubelet" {
+  targets = discovery.kubernetes.nodes.targets
+
+  rule {
+    source_labels = ["__meta_kubernetes_node_name"]
+    target_label  = "instance"
+  }
+
+  // kube-prometheus-stack's built-in Kubernetes dashboards select on
+  // job="kubelet" plus metrics_path, so both are reproduced here.
+  rule {
+    target_label = "metrics_path"
+    replacement  = "/metrics"
+  }
+}
+
+discovery.relabel "cadvisor" {
+  targets = discovery.kubernetes.nodes.targets
+
+  rule {
+    source_labels = ["__meta_kubernetes_node_name"]
+    target_label  = "instance"
+  }
+
+  rule {
+    target_label = "metrics_path"
+    replacement  = "/metrics/cadvisor"
+  }
+}
+
+prometheus.scrape "kubelet" {
+  targets           = discovery.relabel.kubelet.output
+  forward_to        = [prometheus.relabel.drop_histogram_buckets.receiver]
+  job_name          = "kubelet"
+  scrape_interval   = "30s"
+  scheme            = "https"
+  bearer_token_file = "/var/run/secrets/kubernetes.io/serviceaccount/token"
+
+  tls_config {
+    insecure_skip_verify = true
+  }
+}
+
+prometheus.scrape "cadvisor" {
+  targets           = discovery.relabel.cadvisor.output
+  forward_to        = [prometheus.relabel.cadvisor.receiver]
+  job_name          = "kubelet"
+  metrics_path      = "/metrics/cadvisor"
+  scrape_interval   = "30s"
+  scheme            = "https"
+  bearer_token_file = "/var/run/secrets/kubernetes.io/serviceaccount/token"
+
+  tls_config {
+    insecure_skip_verify = true
+  }
+}
+
+// Cardinality trimming, carried over from the relabelings Akron's
+// kube-prometheus-stack used to have (#147). Those replaced the chart's
+// defaults rather than extending them, so this is not upstream's set;
+// each rule stands on its own reasoning. This is the only copy in the
+// repo, which is the point of both sites sharing one collector.
+//
+// `id` (the cgroup path) is kept, and must not be dropped: it is the only
+// label telling the non-pod cgroups apart (/, kubepods.slice and its QoS
+// slices, system.slice/k3s.service). Without it they collapse into one
+// series that rejects samples and corrupts every rate over it (#307).
+// It costs nothing for pods, where it maps one-to-one to `name`.
+// Anything summing a container_* metric must filter container!="" or a
+// specific id, because / contains everything below it.
+prometheus.relabel "cadvisor" {
+  forward_to = [prometheus.remote_write.default.receiver]
+
+  // Metric families not referenced by any configured dashboard.
+  rule {
+    source_labels = ["__name__"]
+    regex         = "container_(tasks_state|cpu_load_average_10s|memory_mapped_file)"
+    action        = "drop"
+  }
+
+  // DROP(saves: ~155 series, measured: 2026-10-19): page faults per
+  // container. Redundant with container_memory_workingset_refault_file_total,
+  // which counts every evicted file page brought back, read or mapped,
+  // while major faults count only mapped ones: they missed Pi-hole's weekly
+  // SQLite thrash entirely (#380). Keep the refault series.
+  rule {
+    source_labels = ["__name__"]
+    regex         = "container_memory_failures_total"
+    action        = "drop"
+  }
+
+  rule {
+    source_labels = ["__name__"]
+    regex         = "container_(network_tcp_usage_total|network_udp_usage_total|blkio_device_usage_total)"
+    action        = "drop"
+  }
+
+  rule {
+    source_labels = ["__name__"]
+    regex         = "container_(fs_io_current|fs_io_time_seconds_total|fs_io_time_weighted_seconds_total)"
+    action        = "drop"
+  }
+
+  rule {
+    source_labels = ["__name__"]
+    regex         = "container_(fs_reads_merged_total|fs_sector_reads_total|fs_sector_writes_total)"
+    action        = "drop"
+  }
+
+  rule {
+    source_labels = ["__name__"]
+    regex         = "container_fs_writes_merged_total"
+    action        = "drop"
+  }
+}
+
+// ---------------------------------------------------------------
+// kube-apiserver
+// ---------------------------------------------------------------
+discovery.relabel "apiserver" {
+  targets = discovery.kubernetes.endpoints.targets
+
+  rule {
+    source_labels = ["__meta_kubernetes_namespace", "__meta_kubernetes_service_name", "__meta_kubernetes_endpoint_port_name"]
+    regex         = "default;kubernetes;https"
+    action        = "keep"
+  }
+
+  rule {
+    target_label = "instance"
+    replacement  = "kube-apiserver"
+  }
+}
+
+prometheus.scrape "apiserver" {
+  targets           = discovery.relabel.apiserver.output
+  forward_to        = [prometheus.relabel.drop_histogram_buckets.receiver]
+  job_name          = "apiserver"
+  scrape_interval   = "30s"
+  scheme            = "https"
+  bearer_token_file = "/var/run/secrets/kubernetes.io/serviceaccount/token"
+
+  tls_config {
+    ca_file     = "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt"
+    server_name = "kubernetes.default.svc"
+  }
+}
+
+// Every histogram bucket from the kubelet and apiserver jobs, which between
+// them are the overwhelming majority of this cluster's series. A histogram
+// costs one series per bucket boundary per label combination, so a single
+// family like apiserver_request_sli_duration_seconds_bucket is 36k series on
+// its own — more than every non-Kubernetes exporter here combined.
+//
+// This replaces the curated name list from #147, which is the point rather
+// than a detail. That list was accurate when written and then silently stopped
+// covering things as upstream added metrics: apiserver_request_sli_duration
+// arrived in k8s 1.29, apiserver_watch_list_duration and
+// apiserver_watch_cache_read_wait later still, and k3s serves etcd_* and
+// workqueue_* from the same endpoint. None were in the list, and together they
+// are ~120k series. A name list has to be revisited on every k8s bump to keep
+// working; a rule about the shape of the metric does not.
+//
+// _sum and _count survive, so rate() and average latency stay queryable.
+// histogram_quantile does not work without buckets — that is the trade, and it
+// is the right one here: nobody is debugging apiserver p99 on a single-node
+// homelab, and the series are paid for continuously whether queried or not.
+//
+// One family is kept: kine_sql_time_seconds, k3s's datastore latency by SQL
+// operation (`name`). k3s exits when a compaction overruns its 5 s deadline
+// (#702), and a mean cannot show one slow compaction among hundreds of fast
+// queries; its buckets can, with one boundary at 4.096 s, just short of the
+// deadline. Cost: kine's 14 buckets plus +Inf for ~32 label combinations,
+// ~500 series per site (measured 2026-11-16). RE2 has no negative lookahead,
+// so the keep is a temporary label the drop rule tests, removed afterwards.
+//
+// TEMPORARY(until: 2026-12-16, issue: #702): the kine keep is an experiment.
+// k3s's datastore is critical and nothing yet says whether it is healthy; these
+// buckets are meant to answer that. Review them after a month: keep them (drop
+// this tag) if they show datastore health, or remove the keep if not.
+prometheus.relabel "drop_histogram_buckets" {
+  forward_to = [prometheus.remote_write.default.receiver]
+
+  rule {
+    source_labels = ["__name__"]
+    regex         = "kine_sql_time_seconds_bucket"
+    target_label  = "__tmp_keep_bucket"
+    replacement   = "true"
+  }
+
+  rule {
+    source_labels = ["__name__", "__tmp_keep_bucket"]
+    separator     = ";"
+    regex         = ".*_bucket;"
+    action        = "drop"
+  }
+
+  rule {
+    regex  = "__tmp_keep_bucket"
+    action = "labeldrop"
+  }
+}

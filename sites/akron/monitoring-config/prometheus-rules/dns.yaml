@@ -1,6 +1,6 @@
 ---
 # Whether each site's DNS answers (#790), from the probes each site's collector
-# runs against its own Pi-hole (base/collector/collector.alloy, "Whether this
+# runs against its own Pi-hole (base/collector/dns-probes.alloy, "Whether this
 # site's DNS answers"). A failure arrives as data carrying its `site`, so a new
 # site is covered without an edit here. A site whose results stop arriving is
 # SiteQuiet (sites.yaml), not these.
