@@ -598,3 +598,123 @@ prometheus.relabel "drop_histogram_buckets" {
     action = "labeldrop"
   }
 }
+
+// ---------------------------------------------------------------
+// Whether this site's DNS answers (#790): three queries, each probed from
+// this collector, so a result needs nothing beyond the site itself. When
+// the site or its path to Akron is down, results stop arriving and
+// SiteQuiet reports it; a backfilled result can't fire an alert. The
+// alerts are in sites/akron/monitoring-config/prometheus-rules/dns.yaml,
+// keyed on the `probe` label set here.
+//
+//   local_name   Pi-hole for dns-query.${SITE_DOMAIN}, answered by the
+//                site wildcard in base/dns/dnsmasq-base.conf with Traefik's
+//                address and no upstream (so it also checks the config
+//                loaded). Any name under the wildcard would do; this one
+//                names no real service, so it isn't read as a check of
+//                one. The answer is checked: without the wildcard the
+//                name would go upstream and fail differently. Not `pi.hole`,
+//                which FTL answers itself at the pod's own address
+//                (base/dns/pihole-deployment.yaml).
+//   public_name  Pi-hole for dns-query.zerpzorp.com, which must go upstream
+//                through Unbound. A Cloudflare record held outside git
+//                (docs/current-state/host-state.md) with a 60 s TTL, so the
+//                90 s interval below always misses Pi-hole's cache.
+//   internet     1.1.1.1 directly for the same name: a gate telling a
+//                failed upstream from a failed internet link, not an alert.
+//
+// Regexes end in \b, not `$`: Flux substitutes this file, and a bare `$` is
+// the #172 trap. Answers are matched as "<name> <ttl> IN A <address>".
+// Probing the Pi-hole Service address from a pod may skip the LAN path
+// (MetalLB) that clients use; *unverified* (#790).
+// ---------------------------------------------------------------
+prometheus.exporter.blackbox "dns" {
+  config = `
+modules:
+  local_name:
+    prober: dns
+    timeout: 5s
+    dns:
+      query_name: dns-query.${SITE_DOMAIN}
+      query_type: A
+      valid_rcodes: [NOERROR]
+      validate_answer_rrs:
+        fail_if_none_matches_regexp: ['\s${METALLB_TRAEFIK_IP}\b']
+  public_name:
+    prober: dns
+    timeout: 5s
+    dns:
+      query_name: dns-query.zerpzorp.com
+      query_type: A
+      valid_rcodes: [NOERROR]
+      validate_answer_rrs:
+        fail_if_none_matches_regexp: ['\s192\.0\.2\.1\b']
+`
+
+  target {
+    name    = "local_name"
+    address = "${METALLB_PIHOLE_IP}:53"
+    module  = "local_name"
+    labels  = { probe = "local_name" }
+  }
+  target {
+    name    = "public_name"
+    address = "${METALLB_PIHOLE_IP}:53"
+    module  = "public_name"
+    labels  = { probe = "public_name" }
+  }
+  target {
+    name    = "internet"
+    address = "1.1.1.1:53"
+    module  = "public_name"
+    labels  = { probe = "internet" }
+  }
+}
+
+// One job for all three, and the probed address as instance, as blackbox
+// probes conventionally are; the exporter's defaults name the component.
+discovery.relabel "dns_probes" {
+  targets = prometheus.exporter.blackbox.dns.targets
+
+  rule {
+    target_label = "job"
+    replacement  = "dns-probe"
+  }
+  rule {
+    source_labels = ["__param_target"]
+    target_label  = "instance"
+  }
+}
+
+discovery.relabel "dns_probes_local" {
+  targets = discovery.relabel.dns_probes.output
+
+  rule {
+    source_labels = ["probe"]
+    regex         = "local_name"
+    action        = "keep"
+  }
+}
+
+discovery.relabel "dns_probes_upstream" {
+  targets = discovery.relabel.dns_probes.output
+
+  rule {
+    source_labels = ["probe"]
+    regex         = "public_name|internet"
+    action        = "keep"
+  }
+}
+
+prometheus.scrape "dns_probes_local" {
+  targets         = discovery.relabel.dns_probes_local.output
+  forward_to      = [prometheus.remote_write.default.receiver]
+  scrape_interval = "30s"
+}
+
+// Longer than public_name's 60 s TTL, so each probe reaches Unbound.
+prometheus.scrape "dns_probes_upstream" {
+  targets         = discovery.relabel.dns_probes_upstream.output
+  forward_to      = [prometheus.remote_write.default.receiver]
+  scrape_interval = "90s"
+}

@@ -1,0 +1,101 @@
+---
+# DnsQueriesFailing (dns.yaml). Run by validation step 20.
+rule_files: [dns.yaml]
+evaluation_interval: 1m
+tests:
+  # Pi-hole down at 10..29m: internal and public names both fail, so both
+  # symptoms fire, as one Slack message (grouped by alertname and site).
+  - interval: 1m
+    input_series:
+      - series: 'probe_success{job="dns-probe", probe="local_name", site="akron", instance="10.6.1.53:53"}'
+        values: '1x9 0x20 1x30'
+      - series: 'probe_success{job="dns-probe", probe="public_name", site="akron", instance="10.6.1.53:53"}'
+        values: '1x9 0x20 1x30'
+      - series: 'probe_success{job="dns-probe", probe="internet", site="akron", instance="1.1.1.1:53"}'
+        values: '1x60'
+    alert_rule_test:
+      # Failing from 10m, pending until 15m.
+      - eval_time: 14m
+        alertname: DnsQueriesFailing
+        exp_alerts: []
+      - eval_time: 16m
+        alertname: DnsQueriesFailing
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: dns-probe
+              probe: local_name
+              site: akron
+              instance: 10.6.1.53:53
+            exp_annotations:
+              summary: "akron's DNS isn't resolving internal names."
+              description: >-
+                Queries to akron's DNS server (10.6.1.53:53) for a name it
+                holds itself have failed for over 5 minutes. Pi-hole, Unbound
+                or the path between them is failing: start with the pods in
+                the dns namespace.
+          - exp_labels:
+              severity: critical
+              job: dns-probe
+              probe: public_name
+              site: akron
+              instance: 10.6.1.53:53
+            exp_annotations: &public_akron
+              summary: "akron's DNS isn't resolving public names."
+              description: >-
+                Queries to akron's DNS server (10.6.1.53:53) for a public name
+                that 1.1.1.1 still answers have failed for over 5 minutes.
+                Pi-hole, Unbound or the path between them is failing: start
+                with the pods in the dns namespace.
+      - eval_time: 35m
+        alertname: DnsQueriesFailing
+        exp_alerts: []
+
+  # Unbound down at 10..29m at eastbank: only public names fail. Akron is
+  # healthy throughout, so the `on (site)` match keeps the sites apart.
+  - interval: 1m
+    input_series:
+      - series: 'probe_success{job="dns-probe", probe="local_name", site="eastbank", instance="10.4.1.53:53"}'
+        values: '1x60'
+      - series: 'probe_success{job="dns-probe", probe="public_name", site="eastbank", instance="10.4.1.53:53"}'
+        values: '1x9 0x20 1x30'
+      - series: 'probe_success{job="dns-probe", probe="internet", site="eastbank", instance="1.1.1.1:53"}'
+        values: '1x60'
+      - series: 'probe_success{job="dns-probe", probe="local_name", site="akron", instance="10.6.1.53:53"}'
+        values: '1x60'
+      - series: 'probe_success{job="dns-probe", probe="public_name", site="akron", instance="10.6.1.53:53"}'
+        values: '1x60'
+      - series: 'probe_success{job="dns-probe", probe="internet", site="akron", instance="1.1.1.1:53"}'
+        values: '1x60'
+    alert_rule_test:
+      - eval_time: 16m
+        alertname: DnsQueriesFailing
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: dns-probe
+              probe: public_name
+              site: eastbank
+              instance: 10.4.1.53:53
+            exp_annotations:
+              summary: "eastbank's DNS isn't resolving public names."
+              description: >-
+                Queries to eastbank's DNS server (10.4.1.53:53) for a public
+                name that 1.1.1.1 still answers have failed for over 5
+                minutes. Pi-hole, Unbound or the path between them is
+                failing: start with the pods in the dns namespace.
+
+  # The WAN down at 10..29m: public names fail at Pi-hole and at 1.1.1.1
+  # alike. Nothing fires; at Akron the dead-man's switch reports it.
+  - interval: 1m
+    input_series:
+      - series: 'probe_success{job="dns-probe", probe="local_name", site="akron", instance="10.6.1.53:53"}'
+        values: '1x60'
+      - series: 'probe_success{job="dns-probe", probe="public_name", site="akron", instance="10.6.1.53:53"}'
+        values: '1x9 0x20 1x30'
+      - series: 'probe_success{job="dns-probe", probe="internet", site="akron", instance="1.1.1.1:53"}'
+        values: '1x9 0x20 1x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: DnsQueriesFailing
+        exp_alerts: []

@@ -22,4 +22,5 @@ resources:
   - prometheus-rules/deployment.yaml
   - prometheus-rules/boots.yaml
   - prometheus-rules/sites.yaml
+  - prometheus-rules/dns.yaml
   - ./loki-rules
