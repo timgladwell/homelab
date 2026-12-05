@@ -55,16 +55,22 @@ An alert ships in one PR: the rule, its tests, its runbook, and its Slack route.
 
    Comment the rule with why it reads the signal the way it does, the way
    `dns.yaml` and `sites.yaml` do.
-2. **Choose the time to Slack, and work it out.** There is no estate-wide
-   target, by design: how soon the operator needs to know depends on the
-   failure. A failed Flux reconcile is worth knowing at once; a DNS blip that
-   clears by itself is not, so `DnsQueriesFailing` waits out several rounds of
-   failed probes. Work out the time as the delay before the signal shows the
-   failure (scrape interval, any cache or TTL in the way), plus the rule's
-   window, plus `for:`, plus about a minute of evaluation, routing and Slack's
-   own delivery, which isn't ours to control. Write it, and why that delay is
-   right for this failure, in the comment beside `for:` (ADR 0006,
-   *Lifecycle*). To shorten it, shorten the window or `for:`, and check the
+2. **Work out the time to Slack.** It has two parts, and only the first is
+   chosen per alert:
+   - **Deciding**, from the first sign of trouble to the alert firing: the
+     delay before the signal shows the failure (scrape interval, any cache or
+     TTL in the way), plus the rule's window, plus `for:`. This is the rule's
+     design: whether one failure is worth telling the operator about, or only
+     a pattern. A failed Flux reconcile is worth knowing at once; a DNS blip
+     that clears by itself is not, so `DnsQueriesFailing` waits out several
+     rounds of failed probes. Write the time, and why it suits this failure,
+     in the comment beside `for:` (ADR 0006, *Lifecycle*).
+   - **Delivering**, from firing to the phone: up to the rule evaluation
+     interval (60 s), plus the Slack route's `group_wait`, plus Slack's own
+     delivery, which isn't ours to control. It is the same for every alert,
+     and nothing in a rule changes it.
+
+   To shorten the deciding part, shorten the window or `for:`, and check the
    quiet-when-healthy pre-check again.
 3. **Write its tests** in `<domain>.test.yaml` beside the rule (format and
    example in [the development runbook](development-environment.md)), with
