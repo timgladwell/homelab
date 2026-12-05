@@ -87,7 +87,7 @@ spec:
       # path and up.conf's keys against the release.
       #
       # renovate: datasource=docker depName=ghcr.io/unpoller/unpoller
-      tag: v5.10.2
+      tag: v5.12.0
 
     # Dashboards are provisioned from ConfigMaps in sites/akron/monitoring/
     # dashboards/. The chart's own provisioning needs the Grafana operator.
