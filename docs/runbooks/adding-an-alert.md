@@ -55,11 +55,16 @@ An alert ships in one PR: the rule, its tests, its runbook, and its Slack route.
 
    Comment the rule with why it reads the signal the way it does, the way
    `dns.yaml` and `sites.yaml` do.
-2. **Work out the time to Slack**, and write it in the PR: the time for the
-   signal to show the failure (scrape interval, any cache or TTL in the way),
-   plus the rule's window, plus `for:`, plus about a minute of evaluation and
-   routing. No ADR sets a target yet; #781's alerts were held to 10 minutes.
-   To shorten it, shorten the window or `for:`, and check the
+2. **Choose the time to Slack, and work it out.** There is no estate-wide
+   target, by design: how soon the operator needs to know depends on the
+   failure. A failed Flux reconcile is worth knowing at once; a DNS blip that
+   clears by itself is not, so `DnsQueriesFailing` waits out several rounds of
+   failed probes. Work out the time as the delay before the signal shows the
+   failure (scrape interval, any cache or TTL in the way), plus the rule's
+   window, plus `for:`, plus about a minute of evaluation, routing and Slack's
+   own delivery, which isn't ours to control. Write it, and why that delay is
+   right for this failure, in the comment beside `for:` (ADR 0006,
+   *Lifecycle*). To shorten it, shorten the window or `for:`, and check the
    quiet-when-healthy pre-check again.
 3. **Write its tests** in `<domain>.test.yaml` beside the rule (format and
    example in [the development runbook](development-environment.md)), with
@@ -102,7 +107,7 @@ when the alert has been seen to fire and resolve.
    | a workload fail | `kubectl -n <ns> scale deploy/<name> --replicas=0` | |
    | a site go quiet | Remove the site from the UniFi Site Magic mesh, and add it back after. Site Magic has no other disconnect, and the collector buffers and backfills with no loss | An `iptables` DROP on the node: kube-router re-syncs its own rules above it within about 5 minutes |
 
-3. **Confirm in Slack**, with times, against the time to Slack from step 2:
+3. **Confirm in Slack**, with times, against the time worked out in step 2:
    - `[FIRING] <Name> at <site>` arrives, its body is the `summary`, and its
      title opens the runbook;
    - after restoring, and `flux resume kustomization <layer>`, `[RESOLVED]`
