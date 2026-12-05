@@ -345,10 +345,12 @@ spec:
                 # The default text is empty, so the annotations wouldn't show.
                 text: '{{ range .Alerts }}{{ .Annotations.summary }}{{ "\n" }}{{ end }}'
                 # The defaults of these two carry Alertmanager's in-cluster
-                # address, which nothing outside the cluster can open (#629). A
-                # template that renders empty, because the operator drops "".
+                # address, which nothing outside the cluster can open (#629).
                 fallback: '[{{ .Status | toUpper }}] {{ .CommonAnnotations.summary }}'
-                title_link: '{{ "" }}'
+                # The title links the alert's runbook. Without a runbook_url it
+                # renders empty, which drops the link; a literal "" would be
+                # dropped by the operator and bring the default back.
+                title_link: '{{ .CommonAnnotations.runbook_url }}'
 
     # Scraping moved out of this chart entirely. Akron and every remote site now
     # run the same collector (base/collector/), which discovers these
