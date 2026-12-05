@@ -169,6 +169,9 @@ spec:
         createTokenSecret: false
       prometheusSpec:
         scrapeInterval: 30s
+        # Part of every alert's delivery delay, so an estate-wide choice
+        # (ADR 0007, *Delivery adds as little delay as the technology
+        # allows*): an alert waits up to this long to be seen firing.
         evaluationInterval: 60s
         # Everything Prometheus scrapes itself, through this chart's own
         # ServiceMonitors (Grafana, Prometheus, Alertmanager, the operator),
@@ -317,6 +320,14 @@ spec:
               # One message per alert and site, so a resolution names what
               # resolved.
               group_by: [alertname, site]
+              # Delivery delays for every alert (ADR 0007, *Delivery adds as
+              # little delay as the technology allows*). Set here, though they
+              # equal the chart's defaults, so a chart upgrade can't change
+              # them unseen. group_wait lets symptoms that fire together share
+              # one message; group_interval delays a later change to a group,
+              # a resolution included.
+              group_wait: 30s
+              group_interval: 5m
               # A firing alert is a reminder until it resolves or is silenced
               # (#781). If that is noisy, silence it or tune the rule.
               repeat_interval: 4h

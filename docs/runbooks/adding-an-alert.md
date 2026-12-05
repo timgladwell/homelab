@@ -66,9 +66,11 @@ An alert ships in one PR: the rule, its tests, its runbook, and its Slack route.
      rounds of failed probes. Write the time, and why it suits this failure,
      in the comment beside `for:` (ADR 0006, *Lifecycle*).
    - **Delivering**, from firing to the phone: up to the rule evaluation
-     interval (60 s), plus the Slack route's `group_wait`, plus Slack's own
-     delivery, which isn't ours to control. It is the same for every alert,
-     and nothing in a rule changes it.
+     interval, plus the Slack route's `group_wait`, plus Slack's own
+     delivery. It is the same for every alert, set estate-wide by
+     [ADR 0007](../adr/0007-how-alerts-reach-the-operator.md) (*Delivery adds
+     as little delay as the technology allows*), and nothing in a rule
+     changes it.
 
    To shorten the deciding part, shorten the window or `for:`, and check the
    quiet-when-healthy pre-check again.
