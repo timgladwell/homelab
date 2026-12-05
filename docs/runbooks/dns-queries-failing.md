@@ -9,9 +9,14 @@ says which symptom:
 | `probe` | Symptom | Clients see |
 |---|---|---|
 | `local_name` | Pi-hole doesn't answer, or answers wrongly, for a name its own config holds (`dns-query.<site>.internal.zerpzorp.com`, from the site wildcard) | Nothing resolves if Pi-hole is down; if only the config is broken, `*.internal` names fail |
-| `public_name` | Pi-hole doesn't resolve `dns-query.zerpzorp.com`, while 1.1.1.1 answers it directly | Internal names work; public names fail once Pi-hole's cache expires |
+| `public_name` | Pi-hole can't resolve `dns-query.zerpzorp.com` from upstream (no answer, or only its expired cache, TTL 0), while 1.1.1.1 answers it directly | Internal names work. Public names seen in the last hour keep resolving from Pi-hole's stale cache; new ones fail |
 
 A Pi-hole outage fires both, in one Slack message.
+
+Pi-hole serves expired cache entries for up to an hour while its upstream is
+down (`dns.cache.optimizer`), marking them TTL 0. A `dig` through Pi-hole that
+returns an answer with TTL 0 and `EDE: 3 (Stale Answer)` is that cache, not a
+working upstream.
 
 The chain is client → Pi-hole (`pihole-dns` Service, MetalLB `METALLB_PIHOLE_IP`
 port 53) → Unbound (`unbound` Service, fixed ClusterIP `10.43.0.53` port 5335)
