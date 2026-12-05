@@ -24,8 +24,12 @@ spec:
               site="akron", job="alloy", instance="collector-0"}[10m])
             or absent_over_time(prometheus_remote_storage_highest_timestamp_in_seconds{
               site="eastbank", job="alloy", instance="collector-0"}[10m])
-          # Covers Prometheus restarting before a site's backlog drains
-          # (#781, unknown 3).
+          # Deciding takes about 15 minutes (the 10-minute window, then this);
+          # delivery adds ADR 0007's share. A pattern, not one failure: a
+          # WAN blip or a Prometheus restart heals itself, and the collector
+          # buffers about 24h, so nothing is lost by waiting out a short gap.
+          # The 5 minutes also covers Prometheus restarting before a site's
+          # backlog drains (#781, unknown 3).
           for: 5m
           # A path that reconnects briefly, drains, and drops again stays one
           # alert (ADR 0006, *Lifecycle*).

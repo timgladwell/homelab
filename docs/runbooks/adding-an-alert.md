@@ -1,0 +1,151 @@
+# Adding an Alert
+
+From a signal that should page the operator to an alert that has reached Slack,
+been resolved, and been seen to do both. What earns an alert and how it reads
+is [ADR 0006](../adr/0006-how-observability-is-used.md); how it reaches the
+operator is [ADR 0007](../adr/0007-how-alerts-reach-the-operator.md). This
+runbook is the procedure between them.
+
+An alert ships in one PR: the rule, its tests, its runbook, and its Slack route.
+
+## Pre-checks
+
+1. **It earns an alert.** It is one of ADR 0006's three kinds (a service level,
+   exhaustion, a behaviour change) and the operator has something to do when it
+   fires. Otherwise it is a dashboard panel. Gaps waiting for a rule are queued
+   in #620 (alerting gaps found by incidents).
+2. **The signal is present, or absent, the way the rule needs.**
+   - A failure that **arrives as data** (a probe result, an error count) carries
+     its own `site`, so the rule needs no site list and a new site is covered
+     without an edit (`dns.yaml`).
+   - A failure that is **the data stopping** needs `absent_over_time`, one term
+     per site, because over a regex it returns nothing while any site still
+     matches, and drops `site` (`sites.yaml` carries the reasoning). A new site
+     then edits the rule.
+3. **The query is quiet on the healthy system.** Plot the expression over at
+   least a week, at every site, in Grafana. Plot the raw series beneath it too: a
+   signal that dips while healthy (a probe that fails one sample in three, a
+   counter reset on restart) fires on its own unless the rule reads it over a
+   window (`max_over_time`, `min_over_time`, `rate`).
+4. **It is tested against the thing it watches, not a stand-in.** A probe trial
+   against a public resolver can't show what a Pi-hole does, and a rule tested
+   only on synthetic series can't either. Where the signal comes from a
+   component's behaviour, observe that behaviour directly before relying on it
+   (#790's stale-cache answers passed every synthetic check and fired on the
+   healthy system).
+
+## Steps
+
+1. **Write the rule** in `sites/akron/monitoring-config/prometheus-rules/`,
+   in the file for its domain. A new domain is a new `<domain>.yaml`
+   PrometheusRule, listed in that layer's `kustomization.yaml`. Rules live only
+   at Akron, the one site that stores data
+   ([ADR 0003](../adr/0003-observability-storage-and-stack.md)). The layer has
+   no Flux substitution, so `$` is safe in PromQL. Each rule carries, per ADR
+   0006 (*Every alert is specific and actionable*):
+   - **labels**: `severity`, and the series' own `site` plus whatever
+     identifies the object. Don't aggregate them away;
+   - **`summary`**: object, condition and value, in one line. It is the whole
+     body of the Slack message;
+   - **`description`**: the impact, and what happens if it's ignored;
+   - **`runbook_url`**: the absolute `https://github.com/timgladwell/homelab/blob/main/docs/runbooks/<name>.md`.
+     It is the Slack title's link;
+   - **`for:`**, sized so a blip doesn't fire. Add `keep_firing_for:` if the
+     condition can clear and return within minutes.
+
+   Comment the rule with why it reads the signal the way it does, the way
+   `dns.yaml` and `sites.yaml` do.
+2. **Work out the time to Slack.** It has two parts, and only the first is
+   chosen per alert:
+   - **Deciding**, from the first sign of trouble to the alert firing: the
+     delay before the signal shows the failure (scrape interval, any cache or
+     TTL in the way), plus the rule's window, plus `for:`. This is the rule's
+     design: whether one failure is worth telling the operator about, or only
+     a pattern. A failed Flux reconcile is worth knowing at once; a DNS blip
+     that clears by itself is not, so `DnsQueriesFailing` waits out several
+     rounds of failed probes. Write the time, and why it suits this failure,
+     in the comment beside `for:` (ADR 0006, *Lifecycle*).
+   - **Delivering**, from firing to the phone: up to the rule evaluation
+     interval (60 s), plus the Slack route's `group_wait`, plus Slack's own
+     delivery, which isn't ours to control. It is the same for every alert,
+     and nothing in a rule changes it.
+
+   To shorten the deciding part, shorten the window or `for:`, and check the
+   quiet-when-healthy pre-check again.
+3. **Write its tests** in `<domain>.test.yaml` beside the rule (format and
+   example in [the development runbook](development-environment.md)), with
+   samples at the real scrape interval. Cover:
+   - each condition firing, with the exact labels and annotations;
+   - recovery;
+   - the case the rule must stay quiet for: a different site failing, an
+     upstream outage it's gated on, and **the healthy signal at its worst**
+     (the dips from pre-check 3). Check that this one fails against a naive
+     version of the rule, or it proves nothing.
+4. **Write its runbook**, an operational runbook in `docs/runbooks/`, indexed in
+   [`docs/runbooks.md`](../runbooks.md). It explains what each label value
+   means, how to tell the cases apart, and how to restore service.
+5. **Route it to Slack.** Add its name to the Slack route's `alertname`
+   matcher in `sites/akron/monitoring/kube-prometheus-stack.yaml`. Until #618
+   triages the chart's default rules, only named alerts reach Slack.
+6. **Validate** (the `manifest-validator` subagent): step 20 lints the rule and
+   runs its tests.
+
+## Post-checks
+
+The PR opens a change period (CONTRIBUTING.md, *Pull requests*), closed only
+when the alert has been seen to fire and resolve.
+
+1. **The rule loaded, and nothing fires.** In Grafana, `ALERTS{alertname="<Name>"}`
+   is empty at every site. Let the healthy system run past the rule's window
+   plus `for:`, and read the windowed expression rather than the raw signal.
+2. **Trigger it on purpose**, at the site where it does least harm (usually
+   Akron, where you are). If Flux owns what you're breaking, suspend it first,
+   or the next reconcile undoes the test:
+
+   ```sh
+   flux suspend kustomization <layer>
+   # break it (see below), and note the time:
+   date -u
+   ```
+
+   | To make… | Do | Don't |
+   |---|---|---|
+   | a workload fail | `kubectl -n <ns> scale deploy/<name> --replicas=0` | |
+   | a site go quiet | Remove the site from the UniFi Site Magic mesh, and add it back after. Site Magic has no other disconnect, and the collector buffers and backfills with no loss | An `iptables` DROP on the node: kube-router re-syncs its own rules above it within about 5 minutes |
+
+3. **Confirm in Slack**, with times, against the time worked out in step 2:
+   - `[FIRING] <Name> at <site>` arrives, its body is the `summary`, and its
+     title opens the runbook;
+   - after restoring, and `flux resume kustomization <layer>`, `[RESOLVED]`
+     arrives with the title only.
+4. **Record the timings** on the PR (CONTRIBUTING.md, *Pull requests*).
+
+## Reading a resolution
+
+A `[RESOLVED]` that arrives **with the dead-man's switch** (healthchecks.io,
+ADR 0007) means *unknown*, not *fixed*. Prometheus sends each firing alert with
+an expiry about 4 minutes ahead. If Prometheus is down longer, Alertmanager
+resolves every firing alert, and the switch alerts in the same window. When
+Prometheus returns, alerts whose condition still holds fire again at once
+(`keep_firing_for` isn't kept across a restart). The source lines are on #781.
+
+## Silencing
+
+An alert that is firing for a known reason, while the fix ships:
+
+```sh
+kubectl -n monitoring exec alertmanager-kube-prometheus-stack-alertmanager-0 -c alertmanager -- \
+  amtool silence add alertname=<Name> site=<site> \
+  --duration=2h --comment="<why, and the PR fixing it>" \
+  --alertmanager.url=http://localhost:9093
+```
+
+Narrow it with labels so the rest of the alert still reaches Slack. If the pod
+name differs, `kubectl -n monitoring get pods` lists it.
+
+## Appendix: examples
+
+| Alert | Trigger | Expected | Measured to `[FIRING]` | To `[RESOLVED]` |
+|---|---|---|---|---|
+| `SiteQuiet` (#794) | Akron removed from the Site Magic mesh | 10m window + `for: 5m` | about 16 minutes | about 11 minutes (`keep_firing_for: 10m`) |
+| `DnsQueriesFailing`, public names (#790) | Unbound scaled to 0 at Akron | 60s TTL + 2m window + `for: 5m` | about 8 minutes | under 2 minutes |
