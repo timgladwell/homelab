@@ -13,7 +13,13 @@ resources:
   - node-log-reader.yaml
   - collector-ingressroute.yaml
 
-# Each release's river config, as a real file. disableNameSuffixHash is
+# Each release's river config, as real files. The collector's is one file per
+# domain, loaded as one configuration (key "." in collector.yaml), so a
+# component in one file can use any other's by name:
+#   collector.alloy   the forwarding path: writers and push receivers
+#   kubernetes.alloy  pods, kubelet, cAdvisor and the apiserver
+#   dns-probes.alloy  whether this site's DNS answers
+# A new domain is a new file listed here. disableNameSuffixHash is
 # required: kustomize's nameReference transformer does not know about
 # HelmRelease.spec.values.alloy.configMap.name, so a hashed name would leave
 # the release pointing at a ConfigMap that does not exist. No reload is lost —
@@ -25,6 +31,8 @@ configMapGenerator:
       disableNameSuffixHash: true
     files:
       - config.alloy=collector.alloy
+      - kubernetes.alloy
+      - dns-probes.alloy
   - name: node-log-reader-config
     namespace: monitoring
     options:

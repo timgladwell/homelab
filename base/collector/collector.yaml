@@ -197,11 +197,12 @@ spec:
           targetPort: 4318
           protocol: TCP
 
-      # The config lives beside this file as collector.alloy, generated
-      # into a ConfigMap by kustomize. A real .alloy file is what `alloy
-      # validate` and `alloy fmt` expect to be pointed at, and it keeps a
-      # 400-line river config out of a YAML string. Flux still substitutes
-      # ${VAR} in the generated ConfigMap like any other manifest.
+      # The config lives beside this file as .alloy files, one per domain
+      # (listed in kustomization.yaml), generated into a ConfigMap by
+      # kustomize. A real .alloy file is what `alloy fmt` expects to be
+      # pointed at, and it keeps river config out of a YAML string. Flux
+      # still substitutes ${VAR} in the generated ConfigMap like any other
+      # manifest.
       #
       # key "." makes the chart run `alloy run /etc/alloy/.`, loading every
       # *.alloy key in the ConfigMap as one configuration. That is how a site's

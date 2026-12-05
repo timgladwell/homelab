@@ -224,12 +224,13 @@ something has set git's `extensions.worktreeConfig`, which go-git cannot open;
 `git config --unset extensions.worktreeConfig` clears it. `flate build` is
 unaffected.
 
-**Check an Alloy config** while editing it. `${VAR}` placeholders make the
-local check fail; validation step 12 checks the hydrated config properly.
+**Check an Alloy config** while editing it. `alloy fmt` checks one file's
+syntax. A local `alloy validate` fails on `${VAR}` placeholders, and on a
+collector file that uses components from the files beside it; validation
+step 12 checks each site's hydrated, assembled config properly.
 
 ```bash
-alloy fmt base/collector/collector.alloy
-alloy validate base/collector/collector.alloy
+alloy fmt base/collector/kubernetes.alloy
 ```
 
 **Run the Python tests and lint** while iterating. The tests cover the

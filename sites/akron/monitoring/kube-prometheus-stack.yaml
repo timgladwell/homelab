@@ -356,7 +356,7 @@ spec:
     # double-collect on Akron, and the cardinality-trimming rules that used to
     # live here would have needed a second copy in the collector's config —
     # which is exactly the drift the shared component exists to prevent. The
-    # rules moved verbatim; they are now in collector.alloy only.
+    # rules moved verbatim; they are now in base/collector/kubernetes.alloy only.
     #
     # node-exporter and kube-state-metrics are still deployed, just from
     # base/collector/ so that both sites get the identical version.
@@ -422,7 +422,7 @@ spec:
     # collector, so Prometheus was scraping coredns directly while Alloy did
     # not, and the kubelet Service existed for a ServiceMonitor already
     # disabled above. Alloy now scrapes coredns at every site instead
-    # (base/collector/collector.alloy), which is where all
+    # (base/collector/kubernetes.alloy), which is where all
     # collection belongs and which Eastbank never had.
     coreDns:
       enabled: false

@@ -33,7 +33,7 @@ deploys. This is the research before that change and the check after it.
    icon), do that.
 3. **Check that its metrics port is found.** The collector scrapes a pod's
    port if its name is one of the common conventions in `discovery.relabel
-   "named_metrics_ports"` in `base/collector/collector.alloy`. That file's
+   "named_metrics_ports"` in `base/collector/kubernetes.alloy`. That file's
    comment explains how targets are found and how `job` and `instance` are
    derived. A port named anything else is a straggler: set the
    `prometheus.io/scrape`, `prometheus.io/port` and, if needed,
