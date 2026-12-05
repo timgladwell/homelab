@@ -36,11 +36,14 @@ by name may not. Each node has a static public fallback resolver
 2. **Read the probes**, in Grafana, for the site in the alert:
 
    ```promql
-   probe_success{job="dns-probe", site="<site>"}
+   max_over_time(probe_success{job="dns-probe", site="<site>"}[2m])
    ```
 
    `local_name` 0 is the Pi-hole path; `public_name` 0 with `internet` 1 is the
-   upstream path. `internet` 0 alone is the WAN, and alerts nothing.
+   upstream path. `internet` 0 alone is the WAN, and alerts nothing. Read it
+   over 2 minutes, as the alert does: a healthy Pi-hole's `public_name` is 0
+   for about two probes in three, because answers around each expiry carry
+   TTL 0.
 3. **Was anything just changed?** A Flux reconcile of `base/dns/`, a Pi-hole or
    Unbound image bump, or a site.conf edit is the first suspect. Compare the
    alert's start with recent merges and promotions.
