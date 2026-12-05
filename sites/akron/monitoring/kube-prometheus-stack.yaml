@@ -343,10 +343,18 @@ spec:
                   [{{ .Status | toUpper }}] {{ .CommonLabels.alertname }}{{ with .CommonLabels.site }}
                   at {{ . }}{{ end }}
                 # The default text is empty, so the annotations wouldn't show.
-                text: '{{ range .Alerts }}{{ .Annotations.summary }}{{ "\n" }}{{ end }}'
+                # Only the alerts still firing: a summary describes the problem
+                # ("isn't resolving"), so repeating it under [RESOLVED] reads
+                # as still broken. A group that has fully resolved has no
+                # body; one that has partly resolved lists what is left.
+                text: '{{ range .Alerts.Firing }}{{ .Annotations.summary }}{{ "\n" }}{{ end }}'
                 # The defaults of these two carry Alertmanager's in-cluster
                 # address, which nothing outside the cluster can open (#629).
-                fallback: '[{{ .Status | toUpper }}] {{ .CommonAnnotations.summary }}'
+                # The fallback (the phone notification's text) is the title,
+                # for the same reason as the text.
+                fallback: >-
+                  [{{ .Status | toUpper }}] {{ .CommonLabels.alertname }}{{ with .CommonLabels.site }}
+                  at {{ . }}{{ end }}
                 # The title links the alert's runbook. Without a runbook_url it
                 # renders empty, which drops the link; a literal "" would be
                 # dropped by the operator and bring the default back.
