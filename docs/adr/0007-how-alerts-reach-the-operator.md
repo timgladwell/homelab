@@ -10,6 +10,7 @@
 | --- | --- | --- |
 | 2026-11-06 | Tim and Claude | Proposed: Alertmanager routes every alert; an external heartbeat watches the path; push channel open (#617) |
 | 2026-11-06 | Tim and Claude | Slack is the one push channel, Pushover the fallback; one heartbeat, from Akron (#214, #619) |
+| 2026-12-05 | Tim and Claude | Delivery adds no deliberate delay; evaluation and grouping waits are estate-wide choices, apart from each rule's own (#785) |
 
 ## Context
 
@@ -59,6 +60,26 @@ site's WAN loss matters, but can't be acted on at night.
 **Resolution is delivered wherever the alert was**, so `send_resolved` is set
 explicitly on every receiver rather than left to per-integration defaults,
 which differ.
+
+**Delivery adds as little delay as the technology allows.** Time to Slack has
+two parts. *Deciding*, from the first sign of trouble to the alert firing, is
+each rule's design: whether one failure is worth telling the operator about or
+only a pattern ([ADR 0006](0006-how-observability-is-used.md), *Lifecycle*), so
+there is no estate-wide target for it. *Delivering*, from firing to the phone,
+is the same for every alert and is kept short. Its parts are estate-wide
+choices, not per-rule ones:
+
+- **The rule evaluation interval, 60 s.** An alert can wait up to this long to
+  be seen firing. Shorter costs Prometheus CPU on every rule.
+- **The grouping wait (`group_wait`), 30 s.** The one deliberate delay: it lets
+  symptoms of one failure that fire together, such as a Pi-hole outage's
+  internal and public names, arrive as one message.
+- **The grouping interval (`group_interval`), 5 minutes.** A later change to a
+  group already notified, a resolution included, waits up to this long.
+
+These values can be tuned over time. Each is set beside a comment naming this
+ADR, and a change to one is a change for every alert. Slack's own delivery,
+on the free plan, is outside the estate's control.
 
 ### Open
 

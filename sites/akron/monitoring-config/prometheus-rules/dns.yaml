@@ -30,6 +30,12 @@ spec:
               max_over_time(probe_success{job="dns-probe", probe="public_name"}[2m]) == 0
               and on (site) probe_success{job="dns-probe", probe="internet"} == 1
             )
+          # Deciding takes about 5.5 minutes for internal names (a 30 s probe,
+          # then this) and about 8 for public names (up to the record's 60 s
+          # TTL, then the 2-minute window, then this); delivery adds ADR 0007's
+          # share. A pattern, not one failure: a Pi-hole restart or a rollout
+          # blips DNS and clears by itself, while 5 minutes failing is an
+          # outage the household notices.
           for: 5m
           labels:
             severity: critical
