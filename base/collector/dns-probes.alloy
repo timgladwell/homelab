@@ -18,7 +18,8 @@
 //   public_name  Pi-hole for dns-query.zerpzorp.com, which must go upstream
 //                through Unbound. A Cloudflare record held outside git
 //                (docs/current-state/host-state.md) with a 60 s TTL, so the
-//                90 s interval below always misses Pi-hole's cache.
+//                90 s interval below always misses Pi-hole's fresh cache.
+//                A stale answer fails it: see the module.
 //   internet     1.1.1.1 directly for the same name: a gate telling a
 //                failed upstream from a failed internet link, not an alert.
 //
@@ -48,6 +49,26 @@ modules:
       valid_rcodes: [NOERROR]
       validate_answer_rrs:
         fail_if_none_matches_regexp: ['\s192\.0\.2\.1\b']
+        # A TTL of 0 is Pi-hole answering from its expired cache, which it
+        # does for up to an hour while Unbound is down (dns.cache.optimizer,
+        # default 3600 s), so without this the probe passes through an
+        # Unbound outage (#790). Rests on FTL's dnsmasq setting a stale
+        # answer's TTL to 0 (crec_ttl() in src/dnsmasq/rfc1035.c, FTL v6.9).
+        # RFC 8767 recommends 30 s instead; if a Pi-hole upgrade adopts it,
+        # this stops matching and the probe passes silently again. Re-check
+        # on a Pi-hole upgrade by scaling Unbound to 0 (#790's test 1). The
+        # answer's EDE 3 (Stale Answer) would be the explicit signal, but
+        # FTL sends it only to EDNS queries, and this prober sends none.
+        fail_if_matches_regexp: ['\s0\s+IN\s+A\s']
+  internet:
+    prober: dns
+    timeout: 5s
+    dns:
+      query_name: dns-query.zerpzorp.com
+      query_type: A
+      valid_rcodes: [NOERROR]
+      validate_answer_rrs:
+        fail_if_none_matches_regexp: ['\s192\.0\.2\.1\b']
 `
 
   target {
@@ -65,7 +86,7 @@ modules:
   target {
     name    = "internet"
     address = "1.1.1.1:53"
-    module  = "public_name"
+    module  = "internet"
     labels  = { probe = "internet" }
   }
 }
