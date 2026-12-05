@@ -16,13 +16,18 @@ spec:
         # alert whichever of Pi-hole, Unbound or the path between them broke.
         # Two symptoms, named by `probe`:
         #   local_name   internal names fail; needs nothing upstream.
-        #   public_name  public names fail while 1.1.1.1 answers them directly,
-        #                so an internet outage doesn't fire it.
+        #   public_name  no fresh public answer for 2 minutes while 1.1.1.1
+        #                answers directly, so an internet outage doesn't fire
+        #                it. Over 2 minutes, not per probe: a healthy Pi-hole
+        #                answers TTL 0 to about two probes in three around
+        #                each expiry (base/collector/dns-probes.alloy, the
+        #                public_name module). The window holds 4 probes, so
+        #                it always holds a fresh one while Unbound works.
         - alert: DnsQueriesFailing
           expr: |
             probe_success{job="dns-probe", probe="local_name"} == 0
             or (
-              probe_success{job="dns-probe", probe="public_name"} == 0
+              max_over_time(probe_success{job="dns-probe", probe="public_name"}[2m]) == 0
               and on (site) probe_success{job="dns-probe", probe="internet"} == 1
             )
           for: 5m
@@ -34,9 +39,11 @@ spec:
               {{ if eq .Labels.probe "local_name" }}internal{{ else }}public{{ end }} names.
             description: >-
               Queries to {{ .Labels.site }}'s DNS server ({{ .Labels.instance }})
-              for {{ if eq .Labels.probe "local_name" }}a name it holds itself{{ else }}a
-              public name that 1.1.1.1 still answers{{ end }} have failed for over
-              5 minutes. Pi-hole, Unbound or the path between them is failing:
-              start with the pods in the dns namespace.
+              {{ if eq .Labels.probe "local_name" }}for a name it holds itself have
+              failed{{ else }}for a public name have got no fresh answer, only
+              Pi-hole's stale cache or nothing, while 1.1.1.1 still answers
+              it{{ end }}, for over 5 minutes. Pi-hole, Unbound or the path
+              between them is failing: start with the pods in the dns
+              namespace.
             runbook_url: >-
               https://github.com/timgladwell/homelab/blob/main/docs/runbooks/dns-queries-failing.md

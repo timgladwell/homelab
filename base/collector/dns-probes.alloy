@@ -17,9 +17,8 @@
 //                (base/dns/pihole-deployment.yaml).
 //   public_name  Pi-hole for dns-query.zerpzorp.com, which must go upstream
 //                through Unbound. A Cloudflare record held outside git
-//                (docs/current-state/host-state.md) with a 60 s TTL, so the
-//                90 s interval below always misses Pi-hole's fresh cache.
-//                A stale answer fails it: see the module.
+//                (docs/current-state/host-state.md) with a 60 s TTL. A
+//                stale answer fails it: see the module.
 //   internet     1.1.1.1 directly for the same name: a gate telling a
 //                failed upstream from a failed internet link, not an alert.
 //
@@ -52,8 +51,15 @@ modules:
         # A TTL of 0 is Pi-hole answering from its expired cache, which it
         # does for up to an hour while Unbound is down (dns.cache.optimizer,
         # default 3600 s), so without this the probe passes through an
-        # Unbound outage (#790). Rests on FTL's dnsmasq setting a stale
-        # answer's TTL to 0 (crec_ttl() in src/dnsmasq/rfc1035.c, FTL v6.9).
+        # Unbound outage (#790). A healthy Pi-hole answers TTL 0 too: stale
+        # just after the entry expires (then refreshes it in the
+        # background), and TTL 0 but fresh at the exact second it expires.
+        # Probed every 30 s, about one answer in three has TTL > 0
+        # (measured, #790). So the scrape below runs inside the 60 s TTL,
+        # and the alert waits for no fresh answer at all over 2 minutes
+        # (dns.yaml), not one failed probe.
+        # Rests on FTL's dnsmasq setting a stale answer's TTL to 0
+        # (crec_ttl() in src/dnsmasq/rfc1035.c, FTL v6.9).
         # RFC 8767 recommends 30 s instead; if a Pi-hole upgrade adopts it,
         # this stops matching and the probe passes silently again. Re-check
         # on a Pi-hole upgrade by scaling Unbound to 0 (#790's test 1). The
@@ -106,35 +112,11 @@ discovery.relabel "dns_probes" {
   }
 }
 
-discovery.relabel "dns_probes_local" {
-  targets = discovery.relabel.dns_probes.output
-
-  rule {
-    source_labels = ["probe"]
-    regex         = "local_name"
-    action        = "keep"
-  }
-}
-
-discovery.relabel "dns_probes_upstream" {
-  targets = discovery.relabel.dns_probes.output
-
-  rule {
-    source_labels = ["probe"]
-    regex         = "public_name|internet"
-    action        = "keep"
-  }
-}
-
-prometheus.scrape "dns_probes_local" {
-  targets         = discovery.relabel.dns_probes_local.output
+// Half public_name's 60 s TTL, so Pi-hole's background refresh keeps the
+// entry fresh between expiries (see the public_name module). Raising it to
+// the TTL or beyond makes every public_name probe stale, and the alert fire.
+prometheus.scrape "dns_probes" {
+  targets         = discovery.relabel.dns_probes.output
   forward_to      = [prometheus.remote_write.default.receiver]
   scrape_interval = "30s"
-}
-
-// Longer than public_name's 60 s TTL, so each probe reaches Unbound.
-prometheus.scrape "dns_probes_upstream" {
-  targets         = discovery.relabel.dns_probes_upstream.output
-  forward_to      = [prometheus.remote_write.default.receiver]
-  scrape_interval = "90s"
 }
