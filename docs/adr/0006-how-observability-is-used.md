@@ -10,6 +10,7 @@
 | --- | --- | --- |
 | 2026-11-06 | Tim and Claude | Proposed: two severity scales, alert levels decoupled from delivery, exhaustion alerts alongside SLOs (#617) |
 | 2026-11-06 | Tim and Claude | Accepted (#617) |
+| 2026-12-06 | Tim and Claude | A firing alert repeats until resolved or silenced, as decided on #214 and never recorded (#786) |
 
 ## Context
 
@@ -162,6 +163,10 @@ fixed or disabled, not tolerated.
   failure (*A rule connects the two*), which fires as soon as it is seen.
 - **Recovery is notified.** Any alert that was delivered also delivers its
   resolution.
+- **A firing alert repeats until it is resolved or silenced.** An alert left
+  firing is a problem left open, so it is a reminder, not a single message. If
+  the reminder is noise, the answer is a silence or a better rule, not a longer
+  wait.
 - **Flapping is damped**, so an alert that clears and returns within a short
   window stays one alert (`keep_firing_for`).
 - **The alerting path is watched from outside the estate.** A heartbeat leaves

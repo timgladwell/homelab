@@ -111,6 +111,10 @@ These are decided in this ADR when they are chosen, not elsewhere:
 - **A broken Slack integration is found only by trying it.** Delivery failure is
   counted per attempted send, so a revoked webhook goes unseen until the next
   alert tries to reach Slack, and is reported some minutes after that.
+- **A remote site's outage shows only as silence.** Rules evaluate at the
+  current time, so samples a site backfills after reconnecting can't fire an
+  alert. What the site recorded about its own outage arrives after the fact;
+  while it lasts, the site going quiet is the alert.
 
 - **A third party sits on the critical path** for the dead-man's switch and,
   depending on the channel, for delivery too. Its account and configuration
