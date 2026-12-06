@@ -15,6 +15,7 @@ reconcile will not restore.
 | [Resolving DnsQueriesFailing](runbooks/dns-queries-failing.md) | Operational |
 | [A k3s Upgrade Pod Shows `Unknown`](runbooks/k3s-upgrade-pod-unknown.md) | Operational |
 | [Adding or Removing a Component, Layer or Variable](runbooks/adding-components.md) | Maintenance |
+| [Adding an Alert](runbooks/adding-an-alert.md) | Maintenance |
 | [Adding a Syslog Source](runbooks/adding-a-syslog-source.md) | Maintenance |
 | [Changing a Site's Forwarding Path](runbooks/forwarding-path-changes.md) | Maintenance |
 | [Renaming or Moving Across Flux Kustomizations](runbooks/flux-kustomization-changes.md) | Maintenance |
