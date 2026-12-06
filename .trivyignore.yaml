@@ -211,4 +211,11 @@ misconfigurations:
       - "**/*.yaml"
     statement: "trivy 0.71.1 does not honor this check's own kind:resourcequota selector; it denies every K8s object instead of only unquota'd namespaces — see comment above"
 
+  # A HelmChartConfig only applies to the HelmChart of the same name and
+  # namespace, and k3s installs its packaged charts in kube-system.
+  - id: AVD-KSV-0037
+    paths:
+      - "base/gateway-api-crd-config/helmchartconfig.yaml"
+    statement: "HelmChartConfig must share the k3s-packaged HelmChart's namespace, kube-system, to apply to it"
+
 # yamllint enable rule:line-length

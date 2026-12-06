@@ -6,6 +6,7 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - ../../../base/coredns-config
+  - ../../../base/gateway-api-crd-config
   - ../../../base/metallb-config
   - ../../../base/traefik-routes
   - ../../../base/cert-manager-config
