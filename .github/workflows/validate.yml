@@ -225,7 +225,7 @@ jobs:
       # they were this repo's IaC.
       - name: Setup flate
         timeout-minutes: 7
-        uses: home-operations/flate/action@v0.8.0
+        uses: home-operations/flate/action@v0.8.2
         with:
           cache: true
 
