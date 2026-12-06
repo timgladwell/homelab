@@ -291,7 +291,7 @@ spec:
       config:
         route:
           routes:
-            # The dead-man's switch (ADR 0007), check akron-alerting-path.
+            # The dead-man's switch (ADR 0007), check zerpzorp-akron-alerting-path.
             # Watchdog always fires, so Alertmanager pings healthchecks.io, and
             # healthchecks.io notifies Slack when the pings stop: Akron,
             # Prometheus or Alertmanager down, or Akron's WAN out.
@@ -310,7 +310,7 @@ spec:
               repeat_interval: 1m
             # Slack failing to take Alertmanager's notifications (ADR 0007, *A
             # failed Slack delivery is reported by another path*), check
-            # akron-slack-delivery. The alert can't go through the failing
+            # zerpzorp-akron-slack-delivery. The alert can't go through the failing
             # webhook, so it goes to healthchecks.io, which notifies through its
             # own Slack integration and by email. The check classifies each post
             # by its body: "status":"firing" fails it, "status":"resolved"
