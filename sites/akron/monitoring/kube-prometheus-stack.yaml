@@ -308,6 +308,18 @@ spec:
               group_wait: 0s
               group_interval: 1m
               repeat_interval: 1m
+            # Slack failing to take Alertmanager's notifications (ADR 0007, *A
+            # failed Slack delivery is reported by another path*), check
+            # akron-slack-delivery. The alert can't go through the failing
+            # webhook, so it goes to healthchecks.io, which notifies through its
+            # own Slack integration and by email. The check classifies each post
+            # by its body: "status":"firing" fails it, "status":"resolved"
+            # recovers it (docs/current-state/host-state.md).
+            - receiver: healthchecks-slack-delivery
+              matchers:
+                - alertname = "AlertmanagerFailedToSendAlerts"
+                - integration = "slack"
+              group_by: [alertname]
             # TEMPORARY(until: 2027-03-31, issue: #618): only the alerts named
             # here reach Slack. ADR 0007 routes by severity, which waits for the
             # default rules' triage.
@@ -344,6 +356,12 @@ spec:
               - url_file: /etc/alertmanager/secrets/alertmanager-healthchecks/ping-url
                 # Watchdog never resolves; a resolve would only be a late ping.
                 send_resolved: false
+          - name: healthchecks-slack-delivery
+            webhook_configs:
+              # The check's ping URL, the UUID form with no /fail suffix: the
+              # check reads firing or resolved from the body.
+              - url_file: /etc/alertmanager/secrets/alertmanager-healthchecks/slack-delivery-url
+                send_resolved: true
           - name: slack
             slack_configs:
               # The webhook URL is the only credential. Slack fixes its channel

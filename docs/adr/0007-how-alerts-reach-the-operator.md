@@ -11,6 +11,8 @@
 | 2026-11-06 | Tim and Claude | Proposed: Alertmanager routes every alert; an external heartbeat watches the path; push channel open (#617) |
 | 2026-11-06 | Tim and Claude | Slack is the one push channel, Pushover the fallback; one heartbeat, from Akron (#214, #619) |
 | 2026-12-05 | Tim and Claude | Delivery adds no deliberate delay; evaluation and grouping waits are estate-wide choices, apart from each rule's own (#785) |
+| 2026-12-06 | Tim and Claude | A failed Slack delivery is reported by another path: a healthchecks.io check, by its own Slack integration and email (#630, #786) |
+| 2026-12-06 | Tim and Claude | Consequence: a remote site's outage shows only as silence, since backfilled samples can't fire (#781, #786) |
 
 ## Context
 
@@ -61,6 +63,14 @@ site's WAN loss matters, but can't be acted on at night.
 explicitly on every receiver rather than left to per-integration defaults,
 which differ.
 
+**A failed Slack delivery is reported by another path.** The alert that
+Alertmanager is failing to deliver to Slack can't go through the same failing
+webhook, and the heartbeat doesn't notice, because Alertmanager is still up.
+So that one alert goes to a second healthchecks.io check, which notifies
+through its own Slack integration and by email, neither of which uses
+Alertmanager's webhook. The check reads each post's body, failing on a firing
+alert and recovering on its resolution, so one URL carries both.
+
 **Delivery adds as little delay as the technology allows.** Time to Slack has
 two parts. *Deciding*, from the first sign of trouble to the alert firing, is
 each rule's design: whether one failure is worth telling the operator about or
@@ -97,6 +107,14 @@ These are decided in this ADR when they are chosen, not elsewhere:
 - The path's own failure is detected, by something that survives it.
 
 **Negative and risks**
+
+- **A broken Slack integration is found only by trying it.** Delivery failure is
+  counted per attempted send, so a revoked webhook goes unseen until the next
+  alert tries to reach Slack, and is reported some minutes after that.
+- **A remote site's outage shows only as silence.** Rules evaluate at the
+  current time, so samples a site backfills after reconnecting can't fire an
+  alert. What the site recorded about its own outage arrives after the fact;
+  while it lasts, the site going quiet is the alert.
 
 - **A third party sits on the critical path** for the dead-man's switch and,
   depending on the channel, for delivery too. Its account and configuration

@@ -285,12 +285,10 @@ a conclusion. Steps handed over from a closing issue are appended to an existing
 comment on the receiving issue, and the closing comment says where each loose
 end went.
 
-<!-- TEMPORARY(until: 2027-01-31, issue: #786): retires once the first alerts notify. -->
-**An alerting gap goes in #620 and a dashboard gap in #621** while nothing can
-alert (#781), so the gaps keep their ranking in one place. An alert that a
-change depends on is part of that change and ships with it. Once alerts
-notify, a gap an incident exposes is closed with the rest of that incident's
-work instead.
+**An alerting gap an incident exposes is closed with the rest of that
+incident's work**, following [Adding an Alert](docs/runbooks/adding-an-alert.md),
+and an alert a change depends on ships with that change. A dashboard gap goes in
+#621, so those keep their ranking in one place.
 
 ### Projects
 
