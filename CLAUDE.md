@@ -77,6 +77,7 @@ monorepo pattern):
 |---|---|
 | `base/` components, `sites/` composition, `clusters/` entry points; `cluster-vars` vs `network-vars` | [0004](docs/adr/0004-repository-layering.md) |
 | Akron first; `stable` only fast-forwarded by the *Promote to stable* workflow | [0002](docs/adr/0002-rollout-across-sites.md) |
+| When a canary release is ready to promote: applied, settled, soaked by risk, no critical alerts; one override | [0010](docs/adr/0010-canary-ready-to-promote.md) |
 | Collect at every site, store at Akron; the 24h outage window; the observability stack | [0003](docs/adr/0003-observability-storage-and-stack.md) |
 | Everything collected by default, dropped only for the hardware; names standardised in the collector | [0008](docs/adr/0008-what-observability-collects.md) |
 | Senders depend only on a site's ingest points; the collector is defined by its contract; `site` set at ingest | [0009](docs/adr/0009-observability-ingest-contract.md) |
