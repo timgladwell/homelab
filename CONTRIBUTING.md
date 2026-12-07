@@ -177,6 +177,10 @@ How options are compared, for an ADR and for any smaller design choice in a PR:
   stated plainly. #414 rejected a `checksum/` annotation plus a conftest rule
   (a hash typed on every edit, and a policy that could pass silently) for the
   chart's existing-secret option fed by a `secretGenerator`.
+- **Automation is always a hope, never a driver.** Any administrative process
+  would ideally run itself. Between options of similar time, cost and quality,
+  take the one that moves toward that, such as an answer a machine can read.
+  Do not take on design or complexity today for automation nobody has planned.
 - **Fix maintenance noise with process, not config.** A failure that appears
   only during a deliberate maintenance action (a CRD apply plus a chart
   upgrade restarting kube-state-metrics, #362) is fixed by sequencing the steps,
