@@ -122,14 +122,31 @@ when the alert has been seen to fire and resolve.
      arrives with the title only.
 4. **Record the timings** on the PR (CONTRIBUTING.md, *Pull requests*).
 
-## Reading a resolution
+## Reading Slack after the alerting path was down
 
-A `[RESOLVED]` that arrives **with the dead-man's switch** (healthchecks.io,
-ADR 0007) means *unknown*, not *fixed*. Prometheus sends each firing alert with
-an expiry about 4 minutes ahead. If Prometheus is down longer, Alertmanager
-resolves every firing alert, and the switch alerts in the same window. When
-Prometheus returns, alerts whose condition still holds fire again at once
-(`keep_firing_for` isn't kept across a restart). The source lines are on #781.
+What reaches Slack after an outage in the path itself isn't the full story.
+Alertmanager records each notification only once it is sent, and keeps that
+record on the pod's scratch disk. The source lines are on #781.
+
+- **Prometheus down:** a `[RESOLVED]` that arrives **with the dead-man's switch**
+  (healthchecks.io, ADR 0007) means *unknown*, not *fixed*. Prometheus sends
+  each firing alert with an expiry about 4 minutes ahead. If Prometheus is down
+  longer, Alertmanager resolves every firing alert, and the switch alerts in
+  the same window. When Prometheus returns, alerts whose condition still holds
+  fire again at once (`keep_firing_for` isn't kept across a restart).
+- **Alertmanager's pod recreated** (any deploy that changes its pod, as well as
+  a reschedule; a container restart keeps the record): its record of what was
+  sent is lost, and so are silences. An alert still firing is sent again as
+  `[FIRING]`. An alert that resolved while Alertmanager was gone gets **no
+  `[RESOLVED]`**, so a `[FIRING]` with no resolution, after a deploy, may
+  already be fixed. Check `ALERTS` in Grafana.
+- **Akron's WAN down:** sends fail and are retried, and when the WAN returns
+  Alertmanager sends what is true then. An alert still firing arrives late as
+  `[FIRING]`; one notified before and resolved since arrives as `[RESOLVED]`;
+  one that **fired and resolved within the outage never appears**. If Slack
+  sends were attempted during it, `zerpzorp-akron-slack-delivery` goes down
+  just after the WAN returns, while Slack works, and recovers within about 20
+  minutes. That is expected.
 
 ## Silencing
 
