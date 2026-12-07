@@ -1,5 +1,5 @@
 ---
-# TEMPORARY(until: 2027-01-31, issue: #821): k3s v1.37.3's packaged
+# TEMPORARY(until: 2027-01-31, issue: #834): k3s v1.37.3's packaged
 # gateway-api-crd HelmChart sets takeOwnership and forceConflicts, and
 # klipper-helm's `[[ "${SERVER_SIDE}" == ^false$ ]]` typo then passes
 # `--server-side=false --force-conflicts=true`, which Helm rejects, so every
