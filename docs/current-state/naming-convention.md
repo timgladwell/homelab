@@ -352,6 +352,10 @@ from the standardisation in [ADR 0008](../adr/0008-what-observability-collects.m
 | | `site`, `network_site`, `version`, `previous_version`, `occurrence`, `event` = `firmware_updated` | `sites/akron/monitoring/loki-rules/gateway.yaml` |
 | `zerpzorp_wan_timestamp_seconds` | `site`, `network_site`, `wan`, `occurrence`, `event` = `failed`, `restored`, `latency_high`, `packet_loss` | `sites/akron/monitoring/loki-rules/wan.yaml` |
 | `zerpzorp_vpn_timestamp_seconds` | `site`, `network_site`, `host`, `peer`, `tunnel`, `occurrence`, `event` = `peer_disconnected`, `peer_connected` | `sites/akron/monitoring/loki-rules/vpn.yaml` |
+| `zerpzorp_k3s_helmchart_info` | `name`, `exported_namespace`, `chart`, `version`, `failure_policy` | `base/collector/kube-state-metrics.yaml` |
+| `zerpzorp_k3s_helmchart_condition` | `name`, `exported_namespace`, `type`, `reason` | `base/collector/kube-state-metrics.yaml` |
+| `zerpzorp_upgrade_plan_info` | `name`, `exported_namespace`, `version`, `latest_version` | `base/collector/kube-state-metrics.yaml` |
+| `zerpzorp_upgrade_plan_condition` | `name`, `exported_namespace`, `type`, `reason` | `base/collector/kube-state-metrics.yaml` |
 
 `revision` is Flux's own, `<branch>@sha1:<sha>`, the same key as
 `gotk_resource_info`'s. `sha` is the revision without its branch, so a
