@@ -116,6 +116,12 @@ spec:
             - kustomizations
             - helmreleases
           verbs: ["list", "watch"]
+        - apiGroups: [helm.cattle.io]
+          resources: [helmcharts]
+          verbs: ["list", "watch"]
+        - apiGroups: [upgrade.cattle.io]
+          resources: [plans]
+          verbs: ["list", "watch"]
     customResourceState:
       enabled: true
       config:
@@ -242,3 +248,74 @@ spec:
                     revision: [status, artifact, revision]
                     chart_name: [spec, chart]
                     source_name: [spec, sourceRef, name]
+            # Not Flux, and not in upstream: the objects k3s and its upgrades
+            # are driven by, which Flux's Ready cannot see (#821). k3s's
+            # helm-controller installs each HelmChart (its packaged charts, in
+            # kube-system) by running a Job, and system-upgrade-controller
+            # upgrades k3s itself from a Plan. Collected so the canary gate
+            # (ADR 0010, #823) can tell when the work they set off has
+            # settled. Every condition is kept, whatever its type, because
+            # which types each controller sets, and when, is not yet known.
+            # Our own names (docs/current-state/naming-convention.md): nothing
+            # upstream reads them.
+            - groupVersionKind:
+                group: helm.cattle.io
+                version: v1
+                kind: HelmChart
+              metricNamePrefix: zerpzorp_k3s_helmchart
+              metrics:
+                - name: info
+                  help: A k3s HelmChart and the chart it installs.
+                  each:
+                    type: Info
+                    info:
+                      labelsFromPath:
+                        name: [metadata, name]
+                  labelsFromPath:
+                    exported_namespace: [metadata, namespace]
+                    chart: [spec, chart]
+                    version: [spec, version]
+                    failure_policy: [spec, failurePolicy]
+                - name: condition
+                  help: Each condition on a k3s HelmChart, 1 when its status is True.
+                  each:
+                    type: Gauge
+                    gauge:
+                      path: [status, conditions]
+                      labelsFromPath:
+                        type: [type]
+                        reason: [reason]
+                      valueFrom: [status]
+                  labelsFromPath:
+                    name: [metadata, name]
+                    exported_namespace: [metadata, namespace]
+            - groupVersionKind:
+                group: upgrade.cattle.io
+                version: v1
+                kind: Plan
+              metricNamePrefix: zerpzorp_upgrade_plan
+              metrics:
+                - name: info
+                  help: A system-upgrade Plan, the version it targets and the one it last resolved.
+                  each:
+                    type: Info
+                    info:
+                      labelsFromPath:
+                        name: [metadata, name]
+                  labelsFromPath:
+                    exported_namespace: [metadata, namespace]
+                    version: [spec, version]
+                    latest_version: [status, latestVersion]
+                - name: condition
+                  help: Each condition on a system-upgrade Plan, 1 when its status is True.
+                  each:
+                    type: Gauge
+                    gauge:
+                      path: [status, conditions]
+                      labelsFromPath:
+                        type: [type]
+                        reason: [reason]
+                      valueFrom: [status]
+                  labelsFromPath:
+                    name: [metadata, name]
+                    exported_namespace: [metadata, namespace]
