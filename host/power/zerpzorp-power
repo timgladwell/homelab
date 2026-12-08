@@ -1,0 +1,60 @@
+#!/bin/bash
+# Reboots or powers off this box, and only with a reason. Installed by hand to
+# /usr/local/sbin/zerpzorp-power per docs/runbooks/new-box-standup.md; listed
+# in docs/current-state/host-state.md.
+#
+#   sudo zerpzorp-power reboot   "<reason>"
+#   sudo zerpzorp-power poweroff "<reason>"
+#
+# The guard is not this script. It's the mask on poweroff.target and
+# halt.target, so `shutdown now`, `poweroff`, `halt` and `systemctl poweroff`
+# all fail with "Unit poweroff.target is masked", for root too. `shutdown`
+# without -r means power off, and a box that powers off at a remote site
+# stays off until someone there turns it on (2026-12-08, `shutdown +1
+# "<reason>"` typed for a reboot). Reboot is left alone: a mistyped reboot
+# costs a few minutes. This script is the one sanctioned way through the mask.
+#
+# The reason goes to `shutdown` as its wall message. logind logs it as
+# "System is rebooting (<reason>)." and that becomes
+# zerpzorp_host_timestamp_seconds{event="shutdown_requested",reason_given="true"}
+# (sites/akron/monitoring-config/loki-rules/host.yaml). Change that rule's
+# regexp if the wording here changes.
+#
+# Prompts read the terminal, so nothing can pipe a yes into it.
+set -euo pipefail
+
+usage() {
+  echo "usage: sudo $(basename "$0") reboot|poweroff \"<reason>\"" >&2
+  exit 2
+}
+
+[[ $# -eq 2 ]] || usage
+action=$1
+reason=$2
+[[ $action == reboot || $action == poweroff ]] || usage
+[[ $reason =~ [[:alnum:]] ]] || usage
+[[ $EUID -eq 0 ]] || { echo "run it with sudo" >&2; exit 1; }
+
+# The short name, so a reboot meant for another box (Akron and Eastbank are a
+# terminal tab apart) stops here.
+box=$(hostname -s)
+read -rp "Type this box's name ($box) to $action it: " answer </dev/tty
+[[ $answer == "$box" ]] || { echo "not $box; nothing done" >&2; exit 1; }
+
+message="$reason (by ${SUDO_USER:-root})"
+
+if [[ $action == reboot ]]; then
+  exec shutdown -r now "$message"
+fi
+
+echo "Powering off $box. It stays off until someone at the site turns it on."
+read -rp "Type SHUTDOWN to power it off: " answer </dev/tty
+[[ $answer == SHUTDOWN ]] || { echo "nothing done" >&2; exit 1; }
+
+systemctl unmask poweroff.target
+shutdown -P now "$message"
+# Mask it again on disk, but don't reload: the queued job's unit is already
+# loaded, and the box boots with the guard back on. A plain `systemctl mask`
+# would reload systemd mid-shutdown.
+ln -sf /dev/null /etc/systemd/system/poweroff.target
+sync

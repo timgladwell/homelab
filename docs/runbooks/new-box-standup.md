@@ -116,7 +116,21 @@ Raspberry Pi OS (bookworm+, including trixie) provisions the first boot via **cl
    # to:     tim ALL=(ALL) ALL
    ```
 
-9. **Clone dotfiles** — follow the [servers section of the dotfiles README](https://github.com/timgladwell/dotfiles#servers).
+9. **Guard against powering off by mistake.** `shutdown` without `-r` powers the box off, and a box at a remote site then stays off until someone there turns it on. Mask the power-off targets so that fails, and install the one command that reboots or powers off with a reason, from a checkout on your machine:
+   ```bash
+   scp host/power/zerpzorp-power <IP>:/tmp/
+   ssh <IP>
+   sudo install -m 0755 /tmp/zerpzorp-power /usr/local/sbin/zerpzorp-power && rm /tmp/zerpzorp-power
+   sudo systemctl mask poweroff.target halt.target
+   ```
+   Verify. The first command must fail, and leaves the box running:
+   ```bash
+   sudo systemctl poweroff               # Failed to … poweroff.target: Unit poweroff.target is masked.
+   systemctl is-enabled poweroff.target halt.target   # masked, masked
+   ```
+   From then on, reboot with `sudo zerpzorp-power reboot "<reason>"`. A plain `sudo reboot` still works, but records no reason.
+
+10. **Clone dotfiles** — follow the [servers section of the dotfiles README](https://github.com/timgladwell/dotfiles#servers).
 
 ## Appendix: why step 6 persists differently per box
 
