@@ -58,6 +58,23 @@ are embedded in the server binary and expose ~51K samples per scrape, of which
 ~724 series survive relabeling. The args are harmless but no longer serve
 anything, and Eastbank does not have them. Do not copy them to a new node.
 
+**Persistent journal.** `/etc/systemd/journald.conf.d/90-zerpzorp-persistent.conf`,
+copied from `host/journald/`, sets `Storage=persistent` and caps it at
+`SystemMaxUse=500M`. Without it, Akron is volatile like every other node: the
+journal lives in RAM at `/run/log/journal`, and whatever wasn't shipped to Loki
+when the box goes down is lost (#848). `journalctl --list-boots` lists more
+than one boot when it is on. Install, once the collector reads
+`/var/log/journal` (`base/collector/node-log-reader.alloy`):
+
+```bash
+sudo install -D -m 0644 90-zerpzorp-persistent.conf /etc/systemd/journald.conf.d/90-zerpzorp-persistent.conf
+systemd-analyze cat-config systemd/journald.conf   # this file listed last
+sudo systemctl restart systemd-journald
+sudo journalctl --flush                            # moves /run's entries to /var
+```
+
+Eastbank stays volatile so its SD card takes no continuous write stream.
+
 ### Eastbank only
 
 `/etc/rancher/k3s/config.yaml` adds `image-gc-high-threshold=75` and

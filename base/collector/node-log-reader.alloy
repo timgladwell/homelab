@@ -116,8 +116,11 @@ discovery.relabel "journal" {
   }
 }
 
+// No `path`: Alloy then reads /var/log/journal and /run/log/journal, so the
+// same config reads a volatile journal (Eastbank) and a persistent one
+// (Akron), and both halves of a persistent journal's boot, before and after
+// journald flushes /run to /var. Both are mounted in node-log-reader.yaml.
 loki.source.journal "system" {
-  path          = "/run/log/journal"
   forward_to    = [loki.process.journal.receiver]
   relabel_rules = discovery.relabel.journal.rules
   labels = {
