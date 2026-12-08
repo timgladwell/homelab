@@ -125,10 +125,10 @@ Raspberry Pi OS (bookworm+, including trixie) provisions the first boot via **cl
    ```
    Verify. The first command must fail, and leaves the box running:
    ```bash
-   sudo systemctl poweroff               # Failed to … poweroff.target: Unit poweroff.target is masked.
+   sudo systemctl poweroff               # Call to PowerOff failed: Access denied
    systemctl is-enabled poweroff.target halt.target   # masked, masked
    ```
-   From then on, reboot with `sudo zerpzorp-power reboot "<reason>"`. A plain `sudo reboot` still works, but records no reason.
+   Every terminal still gets logind's "The system will power off now!" warning before it refuses. From then on, reboot with `sudo zerpzorp-power reboot "<reason>"`. A plain `sudo reboot` still works, but records no reason. A `shutdown -r` is fine too, but a scheduled `shutdown +1` without `-r` is accepted and only fails when it fires, so the reboot silently never happens.
 
 10. **Clone dotfiles** — follow the [servers section of the dotfiles README](https://github.com/timgladwell/dotfiles#servers).
 
