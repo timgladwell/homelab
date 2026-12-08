@@ -577,6 +577,84 @@ class UpstreamUnavailable(ServedByRealHandler):
         self.assertEqual(status, 502)
 
 
+class InternetHistory(ServedByRealHandler):
+    """/api/internet, with Grafana faked at _prometheus."""
+
+    def setUp(self):
+        super().setUp()
+        self.prom = []
+        self.prom_explode = None
+
+        def fake_prometheus(path, **params):
+            self.prom.append((path, params))
+            if self.prom_explode is not None:
+                raise self.prom_explode
+            if path == "query":
+                return [
+                    {"metric": {"event": "failed"}, "value": [0, "1000"]},
+                    {"metric": {"event": "restored"}, "value": [0, "1180"]},
+                ]
+            return [{"metric": {}, "values": [[900, "0.014"], [1200, "0.02"]]}]
+
+        self._real_history = (app._prometheus, app.GRAFANA_URL, app.GRAFANA_TOKEN, app.SITE_NAME)
+        app._prometheus = fake_prometheus
+        app.GRAFANA_URL, app.GRAFANA_TOKEN, app.SITE_NAME = "https://grafana.invalid", "t", "eastbank"
+
+    def tearDown(self):
+        app._prometheus, app.GRAFANA_URL, app.GRAFANA_TOKEN, app.SITE_NAME = self._real_history
+        super().tearDown()
+
+    def test_only_offered_periods_reach_a_query(self):
+        for hours in ("0", "5", "-24", "24.0", "1e3", "abc", "8760"):
+            with self.subTest(hours=hours):
+                status, data = self.json_request("GET", "/api/internet?hours=" + urllib.parse.quote(hours))
+                self.assertEqual(status, 400)
+                self.assertIn("error", data)
+        self.assertEqual(self.prom, [])
+
+    def test_queries_are_scoped_to_this_site(self):
+        status, data = self.json_request("GET", "/api/internet?hours=6")
+        self.assertEqual(status, 200)
+        self.assertIsNone(data["reason"])
+        self.assertEqual(len(self.prom), 3)
+        for _, params in self.prom:
+            self.assertIn('network_site="eastbank"', params["query"])
+        self.assertIn("[6h]", self.prom[0][1]["query"])
+        self.assertEqual(data["latency_ms"], [[900, 14.0], [1200, 20.0]])
+
+    def test_default_period_is_a_day(self):
+        _, data = self.json_request("GET", "/api/internet")
+        self.assertEqual(data["hours"], 24)
+
+    def test_unreachable_akron_is_an_empty_panel_not_an_error(self):
+        self.prom_explode = app.Unavailable("Could not reach Akron")
+        status, data = self.json_request("GET", "/api/internet?hours=24")
+        self.assertEqual(status, 200)
+        self.assertEqual(data["reason"], "Could not reach Akron")
+
+    def test_not_configured_makes_no_call(self):
+        app.GRAFANA_TOKEN = ""
+        _, data = self.json_request("GET", "/api/internet?hours=24")
+        self.assertIn("not set up", data["reason"])
+        self.assertEqual(self.prom, [])
+
+
+class OutagesUnit(unittest.TestCase):
+    def test_pairs_failures_with_the_next_restore(self):
+        events = [(30, "restored"), (10, "failed"), (50, "failed"), (60, "failed"), (70, "restored")]
+        self.assertEqual(
+            app.outages(events, 0),
+            [{"start": 10, "end": 30}, {"start": 50, "end": 70}],
+        )
+
+    def test_open_outage_has_no_end(self):
+        self.assertEqual(app.outages([(10, "failed")], 0), [{"start": 10, "end": None}])
+
+    def test_drops_what_started_before_the_window_and_orphan_restores(self):
+        events = [(5, "failed"), (15, "restored"), (20, "restored"), (30, "failed"), (40, "restored")]
+        self.assertEqual(app.outages(events, 10), [{"start": 30, "end": 40}])
+
+
 class ClientAddressUnit(unittest.TestCase):
     """client_address() on its own, and the status set it is paired with."""
 

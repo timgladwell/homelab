@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """
 Landing page server: the static quick-links page, plus the Pi-hole calls the
-blocking control and the per-device activity panel need.
+blocking control and the per-device activity panel need, and the read-only
+Prometheus queries behind the internet-history panel.
 
 This process exists for one reason. Pi-hole has an admin password again
 (base/dns/pihole-deployment.yaml), and Pi-hole has no user role — the only
@@ -76,6 +77,24 @@ BLOCKED_STATUSES = frozenset(
         "EXTERNAL_BLOCKED_EDE15",
     }
 )
+
+# The internet-history panel reads Akron's Prometheus through Grafana, with a
+# Viewer token, because Akron is the only site that stores metrics (ADR 0003)
+# and Prometheus's own ingress is path-scoped to writes. Same split as Pi-hole:
+# the token stays here and the browser gets one fixed query with a bounded
+# period. Optional: with no token the panel says so and nothing else changes.
+GRAFANA_URL = os.environ.get("GRAFANA_URL", "").rstrip("/")
+GRAFANA_TOKEN = os.environ.get("GRAFANA_TOKEN", "")
+# The UniFi site whose WAN this page reports: the `network_site` label on
+# Unpoller's series and on zerpzorp_wan_timestamp_seconds.
+SITE_NAME = os.environ.get("SITE_NAME", "")
+# kube-prometheus-stack's Grafana datasource uid.
+PROMETHEUS_UID = "prometheus"
+# The periods the panel offers, and the only values ?hours= accepts.
+HISTORY_HOURS = (6, 24, 72, 168)
+# Short, because the usual reason for Akron not answering is that this site's
+# internet is down, and the page should say so promptly rather than hang.
+GRAFANA_TIMEOUT = 5
 
 _sid = None
 _sid_lock = threading.Lock()
@@ -276,6 +295,122 @@ def activity_rows(queries, limit):
 
 
 # ---------------------------------------------------------------------------
+# Internet history (Akron's Prometheus, through Grafana)
+# ---------------------------------------------------------------------------
+# TEMPORARY(until: 2027-01-31, issue: #840): vibecoded and not really
+# reviewed, written to answer a time-sensitive need (Eastbank's WAN drops).
+# Tested and rendered, but not reviewed line by line. Retired when #840's
+# rework (summary here, detail on its own page, the router's local API)
+# replaces it or reviews it properly. The same tag is on the panels and
+# their script in index.html.
+
+
+def history_hours(query):
+    """The ?hours= value, or raise ValueError. The trust boundary for
+    /api/internet: only a period from HISTORY_HOURS reaches a query."""
+    raw = (query.get("hours") or ["24"])[0]
+    if not raw.isdigit() or int(raw) not in HISTORY_HOURS:
+        raise ValueError("hours must be one of " + ", ".join(map(str, HISTORY_HOURS)))
+    return int(raw)
+
+
+def _prometheus(path, **params):
+    """One Prometheus API call through Grafana's datasource proxy, or Unavailable."""
+    req = urllib.request.Request(
+        f"{GRAFANA_URL}/api/datasources/proxy/uid/{PROMETHEUS_UID}/api/v1/{path}?" + urllib.parse.urlencode(params),
+        headers={"Authorization": f"Bearer {GRAFANA_TOKEN}", "User-Agent": _USER_AGENT},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=GRAFANA_TIMEOUT) as resp:
+            return json.loads(resp.read())["data"]["result"]
+    except urllib.error.HTTPError as exc:
+        exc.read()
+        log(f"Grafana {path} returned {exc.code}", err=True)
+        raise Unavailable(f"Akron's Grafana refused the request ({exc.code})") from None
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        # URLError and timeouts are OSErrors; the rest is an unreadable body.
+        log(f"Grafana {path} failed: {exc}", err=True)
+        raise Unavailable(
+            "Could not reach Akron, where the history is kept. If the internet is down, this fills in once it is back."
+        ) from None
+
+
+def series(result, scale=1.0):
+    """[[unix seconds, value], ...] from a one-series query_range result."""
+    if not result:
+        return []
+    return [[int(float(t)), round(float(v) * scale, 2)] for t, v in result[0]["values"]]
+
+
+def outages(events, start):
+    """Pair `failed` and `restored` events into [{"start", "end"}], oldest first.
+
+    `end` is None for an outage still open: no restore logged yet, or the
+    restore has not reached Akron. A restore with no failure inside the window
+    is dropped, so an outage that began before `start` is not shown.
+    """
+    spans, open_at = [], None
+    for t, event in sorted(events):
+        if event == "failed" and open_at is None:
+            open_at = t
+        elif event == "restored" and open_at is not None:
+            spans.append({"start": open_at, "end": t})
+            open_at = None
+    if open_at is not None:
+        spans.append({"start": open_at, "end": None})
+    return [s for s in spans if s["start"] >= start]
+
+
+def internet_history(hours, now=None):
+    """The panel's data for the last `hours`, or raise Unavailable."""
+    if not (GRAFANA_URL and GRAFANA_TOKEN and SITE_NAME):
+        raise Unavailable("Internet history is not set up at this site.")
+    end = int(now or time.time())
+    start = end - hours * 3600
+    sel = f'network_site="{SITE_NAME}"'
+    # Unpoller polls every 5 minutes, so a finer step only repeats points.
+    step = max(300, hours * 3600 // 300)
+    # Each event is its own series, valued at its own time, and the recording
+    # rule keeps it for 24h after it happens, so this window finds every event
+    # since `start`; outages() drops the ones from before it.
+    events = _prometheus(
+        "query",
+        query=f'max_over_time(zerpzorp_wan_timestamp_seconds{{{sel},event=~"failed|restored"}}[{hours}h])',
+        time=end,
+    )
+    # UniFi's own WAN monitor: the gateway pinging a few public hosts, the
+    # numbers UniFi's ISP view shows. Averaged across targets.
+    icmp = f'{sel},monitor_type="icmp"'
+    latency = _prometheus(
+        "query_range",
+        query=f"avg(unpoller_device_wan_monitor_latency_average_seconds{{{icmp}}})",
+        start=start,
+        end=end,
+        step=step,
+    )
+    loss = _prometheus(
+        "query_range",
+        query=f"100 - avg(unpoller_device_wan_monitor_availability_percent{{{icmp}}})",
+        start=start,
+        end=end,
+        step=step,
+    )
+    try:
+        return {
+            "site": SITE_NAME,
+            "hours": hours,
+            "start": start,
+            "end": end,
+            "latency_ms": series(latency, 1000),
+            "loss_pct": series(loss),
+            "outages": outages([(int(float(e["value"][1])), e["metric"].get("event")) for e in events], start),
+        }
+    except (KeyError, IndexError, TypeError, ValueError) as exc:
+        log(f"unreadable Prometheus result: {exc}", err=True)
+        raise Unavailable("Akron sent a response this page could not read") from None
+
+
+# ---------------------------------------------------------------------------
 # HTTP
 # ---------------------------------------------------------------------------
 
@@ -431,6 +566,19 @@ class Handler(BaseHTTPRequestHandler):
             log(f"unreadable /api/queries response: {exc}", err=True)
             raise Unavailable("Pi-hole sent a response this page could not read") from None
 
+    def _internet(self, query):
+        """Like /api/activity: a bad period is a 400, and every way of having
+        no data is a 200 with `reason`, because during the outage this panel
+        explains, Akron being unreachable is the expected answer."""
+        try:
+            hours = history_hours(query)
+        except ValueError as exc:
+            return self._send(400, {"error": str(exc)})
+        try:
+            self._send(200, {**internet_history(hours), "reason": None})
+        except Unavailable as exc:
+            self._send(200, {"hours": hours, "reason": str(exc)})
+
     def _drain(self):
         """Consume the body of a request that does not take one.
 
@@ -476,6 +624,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._proxy("GET", "/api/dns/blocking")
         if url.path == "/api/activity":
             return self._activity(urllib.parse.parse_qs(url.query))
+        if url.path == "/api/internet":
+            return self._internet(urllib.parse.parse_qs(url.query))
         self._send(404, {"error": "not found"})
 
     # BaseHTTPRequestHandler answers an unimplemented method with 501 and logs
