@@ -1,9 +1,39 @@
 ---
+# k3s's sanctioned extension point for its managed CoreDNS: each `*.server`
+# key is imported as a server block of its own, and each `*.override` key
+# into the default block. The Corefile itself is k3s's and must not be edited.
 apiVersion: v1
 kind: ConfigMap
 metadata:
   name: coredns-custom
   namespace: kube-system
 data:
-  custom.server: ""
+  # The internal tree goes to this site's Pi-hole and nowhere else.
+  #
+  # The default block forwards to the node's resolvers (Pi-hole, then
+  # 1.1.1.1 and 1.0.0.1; host-state.md) with CoreDNS's default `policy
+  # random`, so it ignores that order. Two queries in three went to Cloudflare,
+  # which answers NODATA for every internal name, and a pod resolving
+  # grafana.akron.<BASE_DOMAIN> failed in runs (#842; the runs are likely
+  # `cache 30` holding the NODATA).
+  # The public fallback can never answer these names anyway, so pinning
+  # them loses nothing when Pi-hole is down.
+  #
+  # The default block's `forward` cannot be given a policy from an
+  # `.override` (a second `forward` is a duplicate-plugin error), which is
+  # why this is a server block.
+  #
+  # Plugins apply per server block, so this one repeats what it needs from
+  # k3s's default block. `errors` logs failed lookups (an unreachable Pi-hole
+  # included) to CoreDNS's pod log. `prometheus` keeps internal-name queries
+  # in CoreDNS's metrics; it shares the default block's :9153 endpoint, so the
+  # scrape is unchanged. `cache 30` is a ceiling on k3s's terms, not a fixed
+  # lifetime: an answer is kept for its own TTL or 30s, whichever is shorter.
+  custom.server: |
+    ${BASE_DOMAIN}:53 {
+        errors
+        prometheus :9153
+        cache 30
+        forward . ${METALLB_PIHOLE_IP}
+    }
   custom.override: ""
