@@ -394,6 +394,7 @@ with one pattern.
 |---|---|---|
 | systemd unit | `zerpzorp-<job>.service`, `.timer` | `systemctl list-units --all 'zerpzorp-*'` |
 | Installed code | `/usr/local/lib/zerpzorp/<job>/` | `ls /usr/local/lib/zerpzorp` |
+| A command run by hand | `/usr/local/sbin/zerpzorp-<job>` | `ls /usr/local/sbin/zerpzorp-*` |
 | A file in our own directory, such as node-exporter's textfile directory | unprefixed (`disk_health.prom`) | — |
 | The job's directory in this repo | `host/<job>/` | — |
 
