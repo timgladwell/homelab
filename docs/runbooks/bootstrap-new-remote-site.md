@@ -26,8 +26,8 @@ If this is a brand-new device (not just a Flux re-bootstrap on existing hardware
    The copied `sites/<site>/infrastructure/site.conf` already resolves Akron's names, which this site needs too; add any records of its own. Keep the file even if it holds no records: `policy/pihole_dnsmasq_site.rego` fails the build without it, because a site with no file is indistinguishable from a site that wants no DNS records.
 
    **Then tell the other sites about this one**, in the same PR. These are the only files outside `sites/<site>/` and `clusters/<site>/` a new site touches, each accepted for the reason in its own header:
-   - `clusters/common/network-vars.yaml`: `<SITE>_TRAEFIK_IP` and `<SITE>_SYSLOG_IP`, the same values as its `METALLB_TRAEFIK_IP` and `METALLB_SYSLOG_IP`.
-   - Every other site's `sites/<other>/infrastructure/site.conf`: the new site's subtree and its `syslog.` name, copying the two lines already there for a sibling.
+   - `clusters/common/network-vars.yaml`: `<SITE>_TRAEFIK_IP`, `<SITE>_SYSLOG_IP`, `<SITE>_NODE_IP` and `<SITE>_LAN_GATEWAY`, the same values as its `METALLB_TRAEFIK_IP`, `METALLB_SYSLOG_IP`, `NODE_IP` and `LAN_GATEWAY`.
+   - Every other site's `sites/<other>/infrastructure/site.conf`: the new site's subtree and its `syslog.`, `k3s01.` and `udr.` names, copying the four lines already there for a sibling.
    - Unpoller at Eastbank, if the site has a UniFi console: a `UP_UNIFI_CONTROLLER_<n>_*` set in `sites/eastbank/monitoring/unpoller/secret.sops.yaml` (a read-only user on that console), and its `network_site` rule in `unpoller.alloy` beside it. `up.conf`'s header explains both.
 
 2. **Generate that site's age keypair** (do this locally, keep the private key off any machine that doesn't need it):

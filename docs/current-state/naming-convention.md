@@ -51,9 +51,10 @@ lands on the ingress controller.
 The ones every site has (the node, the gateway and the syslog address) are in
 `base/dns/dnsmasq-base.conf`, because the records are entirely variables
 (`${NODE_IP}`, `${LAN_GATEWAY}`, `${METALLB_SYSLOG_IP}`) and a new site gets them
-by defining those. Another site's syslog name needs a record in each
-`site.conf`, because that site's subtree is forwarded to its Traefik by
-wildcard; the addresses are `AKRON_SYSLOG_IP` and `EASTBANK_SYSLOG_IP`.
+by defining those. Another site's node, gateway and syslog names need a
+record in each `site.conf`, because that site's subtree is forwarded to its
+Traefik by wildcard; the addresses are `<SITE>_NODE_IP`, `<SITE>_LAN_GATEWAY`
+and `<SITE>_SYSLOG_IP` in `clusters/common/network-vars.yaml`.
 Anything else, such as a Service with its own MetalLB IP, is site-specific and
 goes in `sites/<site>/infrastructure/site.conf`.
 
