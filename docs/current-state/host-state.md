@@ -160,6 +160,12 @@ So the fallback lives in each node's NetworkManager config with
 the machines that need it — the ones that must keep resolving when PiHole is
 down in order to fix PiHole. Every client, on every VLAN, gets PiHole alone.
 
+The order holds for the node's own lookups only. Pods resolve through CoreDNS,
+which reads the same list from `/etc/rancher/k3s/resolv.conf` and picks among
+the servers at random. So the internal tree (`internal.zerpzorp.com`) is
+pinned to the site's Pi-hole in `base/coredns-config/` (#842), and every
+other name still uses all three.
+
 ---
 
 ## What survives what
