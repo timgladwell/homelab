@@ -11,6 +11,14 @@ spec:
   sourceRef:
     kind: GitRepository
     name: flux-system  # References the GitRepository that Flux created during bootstrap
+  # The root layer waits for flux-system, which applies network-vars and
+  # cluster-vars. With the same sourceRef, Flux holds this until flux-system
+  # has applied the *same commit*, so a variable added in the PR that uses it
+  # is in the ConfigMap before substitution reads it. Without this, strict
+  # substitution races it (#300). Every other layer depends on this one, so
+  # they inherit the ordering.
+  dependsOn:
+    - name: flux-system
   path: ./sites/akron/infrastructure
   prune: true
   wait: true
