@@ -6,13 +6,18 @@
 #   sudo zerpzorp-power reboot   "<reason>"
 #   sudo zerpzorp-power poweroff "<reason>"
 #
+# Both wait a minute, and print how to cancel.
+#
 # The guard is not this script. It's the mask on poweroff.target and
 # halt.target, so `shutdown now`, `poweroff`, `halt` and `systemctl poweroff`
-# all fail with "Unit poweroff.target is masked", for root too. `shutdown`
-# without -r means power off, and a box that powers off at a remote site
-# stays off until someone there turns it on (2026-12-08, `shutdown +1
-# "<reason>"` typed for a reboot). Reboot is left alone: a mistyped reboot
-# costs a few minutes. This script is the one sanctioned way through the mask.
+# all fail, for root too: logind logs "Unit poweroff.target is masked,
+# refusing operation." and the caller sees "Access denied" (#848). logind
+# still sends its "will power off now!" warning to every terminal first. A
+# scheduled `shutdown +1` is accepted and fails only when it fires, so the
+# reboot it was meant to be never happens. `shutdown` without -r means power
+# off, and a box that powers off at a remote site stays off until someone
+# there turns it on. Reboot is left alone: a mistyped reboot costs a few
+# minutes. This script is the one sanctioned way through the mask.
 #
 # The reason goes to `shutdown` as its wall message. logind logs it as
 # "System is rebooting (<reason>)." and that becomes
@@ -35,21 +40,32 @@ reason=$2
 [[ $reason =~ [[:alnum:]] ]] || usage
 [[ $EUID -eq 0 ]] || { echo "run it with sudo" >&2; exit 1; }
 
-# The short name, so a reboot meant for another box (Akron and Eastbank are a
-# terminal tab apart) stops here.
-box=$(hostname -s)
+# Node and site (k3s01.akron), so a reboot meant for another box stops here.
+# Not `hostname -s`: every site's node is k3s01 (naming convention).
+box=$(hostname | cut -d. -f1-2)
 read -rp "Type this box's name ($box) to $action it: " answer </dev/tty
 [[ $answer == "$box" ]] || { echo "not $box; nothing done" >&2; exit 1; }
 
 message="$reason (by ${SUDO_USER:-root})"
 
+# A minute's grace either way, to cancel a mistake.
 if [[ $action == reboot ]]; then
-  exec shutdown -r now "$message"
+  # Scheduled through logind, so it survives logging out.
+  shutdown -r +1 "$message"
+  echo "Rebooting $box in 1 minute. To cancel: sudo shutdown -c"
+  exit 0
 fi
 
 echo "Powering off $box. It stays off until someone at the site turns it on."
 read -rp "Type SHUTDOWN to power it off: " answer </dev/tty
 [[ $answer == SHUTDOWN ]] || { echo "nothing done" >&2; exit 1; }
+
+# Counted down here, not scheduled with `shutdown -P +1`: the mask has to be
+# off when logind fires, and back on disk before the box goes down, so the
+# whole sequence runs at the end of the minute. Closing the session cancels
+# it too.
+echo "Powering off $box in 1 minute. To cancel: Ctrl-C"
+sleep 60
 
 systemctl unmask poweroff.target
 shutdown -P now "$message"
