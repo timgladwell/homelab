@@ -81,6 +81,22 @@ details { margin-top: 1rem; }
 summary { cursor: pointer; color: var(--muted); font-size: .8rem; }
 footer { margin-top: 3rem; color: var(--muted); font-size: .8rem; }
 footer a { color: inherit; }
+
+#net-verdict { margin: 0 0 .85rem; font-weight: 600; font-size: 1.1rem; }
+#net-verdict.err, #hist-status.err { color: var(--warn); }
+.checks { display: block; margin: 0 0 .5rem; }
+.checks li { display: flex; justify-content: space-between; padding: .15rem 0; border-bottom: 1px solid var(--line); }
+.checks .r { color: var(--muted); font-variant-numeric: tabular-nums; }
+.checks .r.bad { color: var(--warn); font-weight: 600; }
+button[aria-pressed=true] { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.chart { margin: 1rem 0 0; }
+.chart figcaption { color: var(--muted); font-size: .8rem; display: flex; justify-content: space-between; gap: 1rem; }
+.chart svg { display: block; width: 100%; height: 120px; touch-action: none; }
+.chart text { fill: var(--muted); font-size: 11px; }
+.chart .grid { stroke: var(--line); }
+.chart .line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
+.chart .down { fill: var(--warn); opacity: .3; }
+.chart .cross { stroke: var(--muted); }
 </style>
 </head>
 <body>
@@ -89,6 +105,54 @@ footer a { color: inherit; }
   <p class="here">Served by <code>${SITE_NAME}</code>. Bare names such as
     <code>pihole.${BASE_DOMAIN}</code> always resolve to the site you are
     standing in; the links below are site-qualified, so they work from anywhere.</p>
+
+  <!-- TEMPORARY(until: 2027-01-31, issue: #840): these two panels, their CSS
+       and their script are vibecoded and not really reviewed, written to
+       answer a time-sensitive need. Retired as in app.py's tag. -->
+  <h2>Is the internet working?</h2>
+  <div class="panel">
+    <p id="net-verdict">Checking…</p>
+    <ul class="checks" id="net-checks"></ul>
+    <div class="row" style="margin-top:1rem">
+      <button id="net-refresh">Check again</button>
+    </div>
+    <p class="hint">Checked from this device, just now: first the home network,
+      then a few sites on the internet. It needs nothing but this site, so it
+      works even when the internet is down.</p>
+  </div>
+
+  <h2>Internet over time — ${SITE_NAME}</h2>
+  <div class="panel">
+    <div class="row" role="group" aria-label="Period to show">
+      <button class="period" data-hours="6">6 hours</button>
+      <button class="period" data-hours="24" aria-pressed="true">24 hours</button>
+      <button class="period" data-hours="72">3 days</button>
+      <button class="period" data-hours="168">7 days</button>
+    </div>
+    <p id="hist-status" style="margin:.85rem 0 0">Loading…</p>
+    <div id="hist-body" hidden>
+      <div class="figures" style="margin-top:1rem">
+        <div class="figure"><div class="n" id="hist-count">–</div><div class="l">times it went down</div></div>
+        <div class="figure"><div class="n" id="hist-down">–</div><div class="l">offline in total</div></div>
+        <div class="figure"><div class="n" id="hist-latency">–</div><div class="l">typical delay</div></div>
+      </div>
+      <figure class="chart">
+        <figcaption><span>Delay to the internet (ms) — shaded where it was down</span><span id="latency-read"></span></figcaption>
+        <svg id="latency-chart" role="img" aria-label="Delay to the internet over the period"></svg>
+      </figure>
+      <figure class="chart">
+        <figcaption><span>Packet loss (%)</span><span id="loss-read"></span></figcaption>
+        <svg id="loss-chart" role="img" aria-label="Packet loss over the period"></svg>
+      </figure>
+      <details open>
+        <summary>When it was down</summary>
+        <ul class="domains" id="hist-outages"></ul>
+      </details>
+    </div>
+    <p class="hint">From the router's own checks: it pings a few public sites
+      and logs each time the connection drops. Kept at Akron, so during an
+      outage this panel cannot load — it fills in once the connection is back.</p>
+  </div>
 
   <h2>This device</h2>
   <div class="panel">
@@ -112,7 +176,7 @@ footer a { color: inherit; }
   </div>
 
   <h2>Ad blocking — ${SITE_NAME}</h2>
-  <div class="panel">
+  <div class="panel" id="blocking">
     <p id="status">Checking…</p>
     <div class="row">
       <button class="disable" data-minutes="1">1 min</button>
@@ -170,8 +234,10 @@ footer a { color: inherit; }
 // source mangles the stored value for every other consumer (an export, a log
 // line, an alert body).
 //
-// The three endpoints in app.py, and nothing else. The Pi-hole credential lives
-// in that process; this page never sees it and cannot reach any other endpoint.
+// The endpoints in app.py, and nothing else of this estate's. The Pi-hole
+// credential and the Grafana token live in that process; this page never sees
+// them. The internet check below also requests a few public sites directly,
+// reading nothing from them but whether they answered.
 //
 // No JavaScript template literals in this file, deliberately. Flux performs
 // dollar-brace substitution over this ConfigMap — that is what fills in
@@ -182,7 +248,8 @@ footer a { color: inherit; }
 // need substitution. So: string concatenation below, and none in this comment
 // either.
 const status = document.getElementById("status");
-const buttons = [...document.querySelectorAll("button")];
+// Only the blocking panel's own buttons: send() disables these while it waits.
+const buttons = [...document.querySelectorAll("#blocking button")];
 const custom = document.getElementById("custom");
 let tick;
 
@@ -347,6 +414,252 @@ async function loadMe() {
 
 meRefresh.onclick = loadMe;
 loadMe();
+
+// ---------------------------------------------------------------------------
+// Is the internet working? — from this browser, needing nothing but this site
+// ---------------------------------------------------------------------------
+// TEMPORARY(until: 2027-01-31, issue: #840): vibecoded and not really
+// reviewed, to answer a time-sensitive need; covers this section and
+// "Internet over time" below. Retired as in app.py's tag.
+// Each check is two requests, the second one timed. no-cors: the reply is
+// opaque and unread, so a request that completes at all means the site
+// answered, and one that throws means it did not. "home" is this site's own
+// server, which tells the Wi-Fi and home network apart from the internet beyond
+// them; "net" sites are big enough that all of them failing at once is the
+// connection, not them.
+const CHECKS = [
+  { name: "Home network", url: "/healthz", kind: "home" },
+  { name: "Google", url: "https://www.google.com/generate_204", kind: "net" },
+  { name: "Cloudflare", url: "https://www.cloudflare.com/cdn-cgi/trace", kind: "net" },
+  { name: "Netflix", url: "https://www.netflix.com/favicon.ico", kind: "service" },
+  { name: "YouTube", url: "https://www.youtube.com/favicon.ico", kind: "service" },
+];
+const PROBE_TIMEOUT = 5000;
+const SLOW_MS = 1500;
+const netVerdict = document.getElementById("net-verdict");
+const netChecks = document.getElementById("net-checks");
+const netRefresh = document.getElementById("net-refresh");
+
+// The first request to a site pays for DNS, TCP and TLS; the second reuses
+// that connection, so its time is close to the round trip. A site that answers
+// the first and not the second counts as not answering: that is a shaky link.
+async function probe(check) {
+  return (await timed(check)) === null ? null : timed(check);
+}
+
+async function timed(check) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), PROBE_TIMEOUT);
+  const t0 = performance.now();
+  try {
+    await fetch(check.url, {
+      mode: check.kind === "home" ? "same-origin" : "no-cors",
+      cache: "no-store",
+      signal: ctl.signal,
+    });
+    return Math.round(performance.now() - t0);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// One sentence for someone who just wants to know whose problem it is.
+function verdict(results) {
+  const of = kind => results.filter(r => r.check.kind === kind);
+  const home = of("home")[0];
+  const net = of("net"), service = of("service");
+  const netUp = net.filter(r => r.ms !== null);
+  const serviceDown = service.filter(r => r.ms === null);
+  if (home.ms === null) {
+    return ["This device can't reach the home network. Check it is connected to the Wi-Fi, then check again.", true];
+  }
+  if (!netUp.length && serviceDown.length === service.length) {
+    return ["The home network is fine, but the internet is down. It is the internet connection, not this device: everything in the house will be affected.", true];
+  }
+  if (netUp.length < net.length) {
+    return ["The internet is unreliable right now: some checks answered and some did not.", true];
+  }
+  if (serviceDown.length) {
+    const names = serviceDown.map(r => r.check.name).join(" and ");
+    return ["The internet is working, but " + names + " did not answer. The problem is probably on " + names + "'s side.", true];
+  }
+  if (netUp.some(r => r.ms > SLOW_MS)) {
+    return ["The internet is working, but slowly.", true];
+  }
+  return ["The internet is working.", false];
+}
+
+async function checkInternet() {
+  netRefresh.disabled = true;
+  netVerdict.className = "";
+  netVerdict.textContent = "Checking…";
+  const results = await Promise.all(CHECKS.map(async check => ({ check, ms: await probe(check) })));
+  const [text, bad] = verdict(results);
+  netVerdict.className = bad ? "err" : "";
+  netVerdict.textContent = text;
+  netChecks.replaceChildren();
+  for (const r of results) {
+    const li = document.createElement("li");
+    const n = document.createElement("span");
+    n.textContent = r.check.name;
+    const v = document.createElement("span");
+    // Words, not only colour, carry the failure.
+    v.className = r.ms === null ? "r bad" : "r";
+    v.textContent = r.ms === null ? "no answer" : "answered in " + r.ms + " ms";
+    li.append(n, v);
+    netChecks.append(li);
+  }
+  netRefresh.disabled = false;
+}
+
+netRefresh.onclick = checkInternet;
+checkInternet();
+
+// ---------------------------------------------------------------------------
+// Internet over time — /api/internet, from Akron through app.py
+// ---------------------------------------------------------------------------
+const histStatus = document.getElementById("hist-status");
+const histBody = document.getElementById("hist-body");
+const periods = [...document.querySelectorAll("button.period")];
+const SVG = "http://www.w3.org/2000/svg";
+let histHours = 24;
+
+function when(t, withDay) {
+  const opts = withDay ? { weekday: "short", hour: "2-digit", minute: "2-digit" }
+                       : { hour: "2-digit", minute: "2-digit" };
+  return new Date(t * 1000).toLocaleString([], opts);
+}
+
+function duration(seconds) {
+  if (seconds < 60) return "under a minute";
+  const m = Math.round(seconds / 60);
+  if (m < 60) return m + " min";
+  return Math.floor(m / 60) + " h " + (m % 60) + " min";
+}
+
+function el(name, attrs, parent) {
+  const node = document.createElementNS(SVG, name);
+  for (const k in attrs) node.setAttribute(k, attrs[k]);
+  parent.append(node);
+  return node;
+}
+
+// One series, one axis: a line over time, with outages shaded behind it and a
+// readout of the nearest point under the pointer.
+function lineChart(svg, readout, points, data, unit, floor) {
+  svg.replaceChildren();
+  readout.textContent = "";
+  const W = svg.clientWidth || 600, H = 120, L = 34, B = 18, T = 6;
+  svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+  const max = Math.max(floor, ...points.map(p => p[1])) * 1.1;
+  const x = t => L + (t - data.start) / (data.end - data.start) * (W - L);
+  const y = v => T + (1 - v / max) * (H - B - T);
+  for (const o of data.outages) {
+    const x0 = x(o.start), x1 = x(o.end ?? data.end);
+    el("rect", { class: "down", x: x0, y: T, width: Math.max(2, x1 - x0), height: H - B - T }, svg);
+  }
+  for (const v of [0, max / 1.1]) {
+    el("line", { class: "grid", x1: L, x2: W, y1: y(v), y2: y(v) }, svg);
+    el("text", { x: L - 4, y: y(v) + 4, "text-anchor": "end" }, svg).textContent = Math.round(v);
+  }
+  // At 24 hours and up, both ends share a clock time, so the day tells them apart.
+  const withDay = data.hours >= 24;
+  el("text", { x: L, y: H - 4 }, svg).textContent = when(data.start, withDay);
+  el("text", { x: (L + W) / 2, y: H - 4, "text-anchor": "middle" }, svg).textContent =
+    when((data.start + data.end) / 2, withDay);
+  el("text", { x: W, y: H - 4, "text-anchor": "end" }, svg).textContent = when(data.end, withDay);
+  // Break the line where samples are missing rather than drawing across it.
+  const gap = 3 * (data.end - data.start) / 300;
+  let d = "", prev = null;
+  for (const [t, v] of points) {
+    d += (prev === null || t - prev > Math.max(gap, 900) ? "M" : "L") + x(t).toFixed(1) + " " + y(v).toFixed(1);
+    prev = t;
+  }
+  el("path", { class: "line", d }, svg);
+  if (!points.length) return;
+  const cross = el("line", { class: "cross", y1: T, y2: H - B, visibility: "hidden" }, svg);
+  svg.onpointermove = e => {
+    const box = svg.getBoundingClientRect();
+    const t = data.start + ((e.clientX - box.left) / box.width * W - L) / (W - L) * (data.end - data.start);
+    const p = points.reduce((a, b) => Math.abs(b[0] - t) < Math.abs(a[0] - t) ? b : a);
+    cross.setAttribute("x1", x(p[0]));
+    cross.setAttribute("x2", x(p[0]));
+    cross.setAttribute("visibility", "visible");
+    readout.textContent = when(p[0], true) + ": " + p[1] + " " + unit;
+  };
+  svg.onpointerleave = () => {
+    cross.setAttribute("visibility", "hidden");
+    readout.textContent = "";
+  };
+}
+
+function median(values) {
+  const s = [...values].sort((a, b) => a - b);
+  return s.length ? s[Math.floor(s.length / 2)] : null;
+}
+
+async function loadHistory() {
+  periods.forEach(b => {
+    b.setAttribute("aria-pressed", String(Number(b.dataset.hours) === histHours));
+    b.disabled = true;
+  });
+  histStatus.className = "";
+  histStatus.textContent = "Loading…";
+  try {
+    const res = await fetch("/api/internet?hours=" + histHours);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || res.statusText);
+    if (data.reason) {
+      histBody.hidden = true;
+      histStatus.className = "err";
+      histStatus.textContent = data.reason;
+      return;
+    }
+    const down = data.outages.reduce((s, o) => s + (o.end ?? data.end) - o.start, 0);
+    const typical = median(data.latency_ms.map(p => p[1]));
+    document.getElementById("hist-count").textContent = data.outages.length;
+    document.getElementById("hist-down").textContent = data.outages.length ? duration(down) : "none";
+    document.getElementById("hist-latency").textContent = typical === null ? "–" : Math.round(typical) + " ms";
+    histStatus.textContent = data.outages.length
+      ? "The connection dropped " + data.outages.length + (data.outages.length === 1 ? " time" : " times") + " in this period."
+      : "No drops in this period.";
+    histBody.hidden = false;
+    lineChart(document.getElementById("latency-chart"), document.getElementById("latency-read"),
+              data.latency_ms, data, "ms", 50);
+    lineChart(document.getElementById("loss-chart"), document.getElementById("loss-read"),
+              data.loss_pct, data, "%", 5);
+    const list = document.getElementById("hist-outages");
+    paintDomains(list, [], "No drops in this period.");
+    if (data.outages.length) list.replaceChildren();
+    for (const o of [...data.outages].reverse()) {
+      const li = document.createElement("li");
+      const t = document.createElement("span");
+      t.className = "t";
+      t.textContent = when(o.start, true);
+      const d = document.createElement("span");
+      d.className = "d";
+      d.textContent = o.end === null
+        ? "down, with no restore logged yet"
+        : "down for " + duration(o.end - o.start) + ", back at " + when(o.end, false);
+      li.append(t, d);
+      list.append(li);
+    }
+  } catch (err) {
+    histBody.hidden = true;
+    histStatus.className = "err";
+    histStatus.textContent = err.message;
+  } finally {
+    periods.forEach(b => b.disabled = false);
+  }
+}
+
+periods.forEach(b => b.onclick = () => {
+  histHours = Number(b.dataset.hours);
+  loadHistory();
+});
+loadHistory();
 </script>
 </body>
 </html>

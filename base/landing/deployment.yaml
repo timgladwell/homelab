@@ -82,6 +82,24 @@ spec:
                   # every call while Pi-hole itself is fine.
                   name: pihole-secret
                   key: admin-password
+            # The internet-history panel (app.py, GRAFANA_URL). Akron's
+            # Grafana from every site, Akron included, because it is the only
+            # store (ADR 0003).
+            - name: GRAFANA_URL
+              value: "https://grafana.akron.${BASE_DOMAIN}"
+            - name: SITE_NAME
+              value: "${SITE_NAME}"
+            - name: GRAFANA_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  # A Viewer token for Grafana's `zerpzorp-landing-page`
+                  # service account (one token per site; host-state.md),
+                  # in sites/<site>/apps/landing-grafana-secret.sops.yaml.
+                  # Optional so a site without one still starts: the panel
+                  # says history is not set up, and nothing else changes.
+                  name: landing-grafana-secret
+                  key: token
+                  optional: true
             - name: CONTENT_PATH
               value: "/app/index.html"
             - name: PYTHONUNBUFFERED
