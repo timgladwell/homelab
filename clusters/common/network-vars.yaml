@@ -15,11 +15,13 @@
 # telling the next reader to remember the other copy. Three call sites had that
 # comment. Now there is one definition and no reminder to forget.
 #
-# Adding a site means adding its <SITE>_TRAEFIK_IP and <SITE>_SYSLOG_IP here,
-# once. Each other site's sites/<site>/infrastructure/site.conf also gains two
-# lines naming it, so that part grows with the square of the number of sites.
-# Accepted while there are two: a shared list would need a file every site's
-# dnsmasq build reads, for two lines per site (#518). The full list of what a
+# Adding a site means adding its <SITE>_TRAEFIK_IP, <SITE>_SYSLOG_IP,
+# <SITE>_NODE_IP and <SITE>_LAN_GATEWAY here, once. Each other site's
+# sites/<site>/infrastructure/site.conf also gains four lines naming it, so that
+# part grows with the square of the number of sites. Accepted while there are
+# two: a shared list would need a file every site's dnsmasq build reads, for
+# four lines per site (#518). With a third site it is 24 hand-copied lines, and
+# worth revisiting. The full list of what a
 # new site touches outside its own directories is in
 # docs/runbooks/bootstrap-new-remote-site.md, step 1.
 apiVersion: v1
@@ -45,6 +47,14 @@ data:
   # them (docs/current-state/host-state.md, *UDR DNS records*).
   AKRON_SYSLOG_IP: "10.6.1.81"
   EASTBANK_SYSLOG_IP: "10.4.1.81"
+  # Each site's node and gateway, for the other site's PiHole to answer
+  # k3s01.<site> and udr.<site>; without them the sibling's subtree wildcard
+  # sends both to its Traefik (#333). Same relationship to NODE_IP and
+  # LAN_GATEWAY as the IPs above have to their METALLB_ counterparts.
+  AKRON_NODE_IP: "10.6.1.3"
+  EASTBANK_NODE_IP: "10.4.1.3"
+  AKRON_LAN_GATEWAY: "10.6.1.1"
+  EASTBANK_LAN_GATEWAY: "10.4.1.1"
   # Each site's own subtree, as named by the others. Same relationship to
   # SITE_DOMAIN that the IPs above have to METALLB_TRAEFIK_IP: SITE_DOMAIN is
   # "my subtree", this is "Akron's subtree" and is what another site writes.
