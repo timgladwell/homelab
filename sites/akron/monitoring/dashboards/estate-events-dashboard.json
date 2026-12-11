@@ -1,0 +1,170 @@
+{
+  "title": "Estate events",
+  "uid": "estate-events",
+  "description": "Every zerpzorp_<domain>_timestamp_seconds event at one site (docs/current-state/naming-convention.md, Metrics): boots, power, links, WAN, VPN, deploys. Each series' value is the event's own time, so the table's When column and the annotations land on the moment it happened, not when it was recorded.",
+  "tags": ["estate", "events"],
+  "editable": true,
+  "schemaVersion": 39,
+  "graphTooltip": 1,
+  "time": { "from": "now-7d", "to": "now" },
+  "refresh": "",
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": { "type": "grafana", "uid": "-- Grafana --" },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      },
+      {
+        "datasource": { "type": "prometheus", "uid": "${datasource}" },
+        "enable": true,
+        "iconColor": "blue",
+        "name": "Deploys",
+        "expr": "max by (site, revision) (gotk_resource_info{customresource_kind=\"GitRepository\"}) unless max by (site, revision) (gotk_resource_info{customresource_kind=\"GitRepository\"} offset 5m)",
+        "step": "1m",
+        "titleFormat": "Deploy: {{site}}",
+        "textFormat": "{{revision}}",
+        "tagKeys": "site"
+      },
+      {
+        "datasource": { "type": "prometheus", "uid": "${datasource}" },
+        "enable": true,
+        "iconColor": "orange",
+        "name": "Events",
+        "expr": "label_replace({__name__=~\"zerpzorp_(${domain:regex})_timestamp_seconds\", site=\"$site\", network_site=~\"|$site\"} or {__name__=~\"zerpzorp_(${domain:regex})_timestamp_seconds\", network_site=\"$site\"}, \"domain\", \"$1\", \"__name__\", \"zerpzorp_(.*)_timestamp_seconds\") * 1000",
+        "step": "1m",
+        "useValueForTime": true,
+        "titleFormat": "{{domain}}: {{event}}",
+        "textFormat": "{{host}}",
+        "tagKeys": "domain,event"
+      }
+    ]
+  },
+  "templating": {
+    "list": [
+      {
+        "type": "datasource",
+        "name": "datasource",
+        "label": "datasource",
+        "query": "prometheus",
+        "current": { "selected": false, "text": "default", "value": "default" },
+        "hide": 0,
+        "includeAll": false,
+        "multi": false,
+        "options": [],
+        "refresh": 1,
+        "regex": "",
+        "skipUrlSync": false
+      },
+      {
+        "type": "query",
+        "name": "site",
+        "label": "site",
+        "datasource": { "type": "prometheus", "uid": "${datasource}" },
+        "definition": "label_values({__name__=~\"zerpzorp_.*_timestamp_seconds\"}, site)",
+        "query": { "query": "label_values({__name__=~\"zerpzorp_.*_timestamp_seconds\"}, site)", "refId": "site" },
+        "refresh": 2,
+        "includeAll": false,
+        "multi": false,
+        "sort": 1,
+        "hide": 0,
+        "options": [],
+        "current": {}
+      },
+      {
+        "type": "query",
+        "name": "domain",
+        "label": "domain",
+        "description": "The <domain> in zerpzorp_<domain>_timestamp_seconds. deployment_kustomization is one event per Flux Kustomization per deploy, so it is the one most worth leaving out.",
+        "datasource": { "type": "prometheus", "uid": "${datasource}" },
+        "definition": "label_values({__name__=~\"zerpzorp_.*_timestamp_seconds\"}, __name__)",
+        "query": { "query": "label_values({__name__=~\"zerpzorp_.*_timestamp_seconds\"}, __name__)", "refId": "domain" },
+        "regex": "/zerpzorp_(.*)_timestamp_seconds/",
+        "refresh": 2,
+        "includeAll": true,
+        "allValue": ".*",
+        "multi": true,
+        "sort": 1,
+        "hide": 0,
+        "options": [],
+        "current": { "selected": true, "text": ["All"], "value": ["$__all"] }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "type": "timeseries",
+      "id": 1,
+      "title": "Internet reachable from the site",
+      "description": "The collector's direct DNS query to 1.1.1.1, past Pi-hole (base/collector/dns-probes.alloy, probe=\"internet\"): 1 answered, 0 failed. Here as context for the event annotations. Empty at a site with no collector.",
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "gridPos": { "h": 6, "w": 24, "x": 0, "y": 0 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "min(probe_success{job=\"dns-probe\", probe=\"internet\", site=\"$site\"})",
+          "legendFormat": "internet",
+          "interval": "30s"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "max": 1,
+          "custom": { "drawStyle": "line", "lineInterpolation": "stepAfter", "fillOpacity": 20, "showPoints": "never" },
+          "color": { "mode": "fixed", "fixedColor": "green" }
+        },
+        "overrides": []
+      },
+      "options": { "legend": { "showLegend": false }, "tooltip": { "mode": "single" } }
+    },
+    {
+      "type": "table",
+      "id": 2,
+      "title": "Events, newest first",
+      "description": "One row per event in the time range. A boot is one series per machine, so only its latest boot in the range is listed; earlier ones show as annotations above. No event is not evidence that nothing happened (#718).",
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "gridPos": { "h": 18, "w": 24, "x": 0, "y": 6 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "label_replace(last_over_time({__name__=~\"zerpzorp_(${domain:regex})_timestamp_seconds\", site=\"$site\", network_site=~\"|$site\"}[$__range]) or last_over_time({__name__=~\"zerpzorp_(${domain:regex})_timestamp_seconds\", network_site=\"$site\"}[$__range]), \"domain\", \"$1\", \"__name__\", \"zerpzorp_(.*)_timestamp_seconds\") * 1000",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": { "Time": true, "__name__": true, "occurrence": true, "site": true },
+            "indexByName": { "Value": 0, "domain": 1, "event": 2, "host": 3, "network_site": 4 },
+            "renameByName": { "Value": "When" }
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": { "sort": [{ "field": "When", "desc": true }] }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": { "custom": { "filterable": true } },
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "When" },
+            "properties": [
+              { "id": "unit", "value": "dateTimeAsIso" },
+              { "id": "custom.width", "value": 190 }
+            ]
+          }
+        ]
+      },
+      "options": { "showHeader": true, "cellHeight": "sm" }
+    }
+  ]
+}

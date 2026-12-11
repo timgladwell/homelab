@@ -37,8 +37,8 @@ namespace: monitoring
 #
 # Re-downloading one discards this datasource fix, so re-apply it after.
 #
-# estate-overview is authored here, not downloaded, so it has no gnetId. It
-# still selects its datasource through a `datasource` template variable rather
+# estate-overview and estate-events are authored here, not downloaded, so they
+# have no gnetId. Each still selects its datasource through a `datasource` template variable rather
 # than naming a uid: the Prometheus datasource's uid is a kube-prometheus-stack
 # chart default that nothing in this repo pins, so a chart bump could change it.
 #
@@ -60,6 +60,9 @@ configMapGenerator:
   - name: dashboard-estate-overview
     files:
       - estate-overview-dashboard.json
+  - name: dashboard-estate-events
+    files:
+      - estate-events-dashboard.json
   - name: dashboard-node-exporter-full
     files:
       - node-exporter-full.json
