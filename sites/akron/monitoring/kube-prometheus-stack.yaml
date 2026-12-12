@@ -347,7 +347,7 @@ spec:
             # test delivery.
             - receiver: slack
               matchers:
-                - alertname =~ "SlackDeliveryTest|SiteQuiet|DnsQueriesFailing"
+                - alertname =~ "SlackDeliveryTest|SiteQuiet|DnsQueriesFailing|AlertmanagerSnapshotFailing"
               # One message per alert and site, so a resolution names what
               # resolved.
               group_by: [alertname, site]

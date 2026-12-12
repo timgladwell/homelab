@@ -1,0 +1,46 @@
+---
+# The alerting path's own health, where the chart's default
+# alertmanager.rules don't reach.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: alerting
+spec:
+  groups:
+    - name: alerting
+      rules:
+        # Alertmanager snapshots its notification log and silences to its
+        # volume every --data.maintenance-interval (15m), and each failed
+        # attempt increments the counter (#837). While it fails, a recreated
+        # pod forgets both: silences end, and [RESOLVED]s go missing.
+        #
+        # Two failures within the hour, not one: a single failure is healed by
+        # the next snapshot 15 minutes later, so there's nothing to do, while
+        # two in a row mean it keeps failing. A naive `> 0` fires on the single
+        # failure. Deciding takes 15-30 minutes from the first failure; the
+        # risk is to the next pod recreation, so that wait costs little.
+        # It resolves up to an hour after the last failure, as the failures
+        # leave the window.
+        #
+        # One series per snapshot, so the label says which file is failing.
+        - alert: AlertmanagerSnapshotFailing
+          expr: |
+            label_replace(
+              increase(alertmanager_nflog_maintenance_errors_total[1h]) >= 2,
+              "snapshot", "nflog", "", "")
+            or label_replace(
+              increase(alertmanager_silences_maintenance_errors_total[1h]) >= 2,
+              "snapshot", "silences", "", "")
+          labels:
+            severity: warning
+          annotations:
+            summary: >-
+              Alertmanager at {{ .Labels.site }} has failed to save its
+              {{ .Labels.snapshot }} snapshot {{ printf "%.0f" .Value }} times in the last hour.
+            description: >-
+              While snapshots fail, Alertmanager's next pod recreation forgets
+              everything since the last good one: silences set since then end,
+              and alerts that resolve while it is replaced may get no
+              [RESOLVED]. Nothing is lost until the pod is recreated.
+            runbook_url: >-
+              https://github.com/timgladwell/homelab/blob/main/docs/runbooks/alertmanager-snapshot-failing.md

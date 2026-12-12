@@ -23,4 +23,5 @@ resources:
   - prometheus-rules/boots.yaml
   - prometheus-rules/sites.yaml
   - prometheus-rules/dns.yaml
+  - prometheus-rules/alerting.yaml
   - ./loki-rules

@@ -1,0 +1,52 @@
+---
+# AlertmanagerSnapshotFailing (alerting.yaml). Run by validation step 20.
+rule_files: [alerting.yaml]
+evaluation_interval: 1m
+tests:
+  # The nflog snapshot fails at 30m and keeps failing at 45m, then recovers.
+  # The silences snapshot fails once, at 20m, and the next one succeeds:
+  # the healthy system at its worst, which a naive `> 0` fires on.
+  - interval: 1m
+    input_series:
+      - series: >-
+          alertmanager_nflog_maintenance_errors_total{
+          pod="alertmanager-0", site="akron"}
+        values: '0x29 1x14 2x60'
+      - series: >-
+          alertmanager_silences_maintenance_errors_total{
+          pod="alertmanager-0", site="akron"}
+        values: '0x19 1x85'
+    alert_rule_test:
+      # One failure each: nothing.
+      - eval_time: 44m
+        alertname: AlertmanagerSnapshotFailing
+        exp_alerts: []
+      # The second nflog failure.
+      - eval_time: 45m
+        alertname: AlertmanagerSnapshotFailing
+        exp_alerts: &nflog
+          - exp_labels:
+              pod: alertmanager-0
+              site: akron
+              snapshot: nflog
+              severity: warning
+            exp_annotations:
+              summary: >-
+                Alertmanager at akron has failed to save its nflog snapshot
+                2 times in the last hour.
+              description: >-
+                While snapshots fail, Alertmanager's next pod recreation
+                forgets everything since the last good one: silences set
+                since then end, and alerts that resolve while it is replaced
+                may get no [RESOLVED]. Nothing is lost until the pod is
+                recreated.
+              runbook_url: >-
+                https://github.com/timgladwell/homelab/blob/main/docs/runbooks/alertmanager-snapshot-failing.md
+      # Still two failures in the window until the first (between 29m and
+      # 30m) leaves it.
+      - eval_time: 88m
+        alertname: AlertmanagerSnapshotFailing
+        exp_alerts: *nflog
+      - eval_time: 90m
+        alertname: AlertmanagerSnapshotFailing
+        exp_alerts: []
