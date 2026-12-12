@@ -13,6 +13,7 @@ reconcile will not restore.
 | [Taking a Heap Dump of the UniFi Network App](runbooks/unifi-network-heap-dump.md) | Operational |
 | [Recovering a Quiet Site](runbooks/forwarding-path-recovery.md) | Operational |
 | [Resolving DnsQueriesFailing](runbooks/dns-queries-failing.md) | Operational |
+| [Resolving AlertmanagerSnapshotFailing](runbooks/alertmanager-snapshot-failing.md) | Operational |
 | [A k3s Upgrade Pod Shows `Unknown`](runbooks/k3s-upgrade-pod-unknown.md) | Operational |
 | [Adding or Removing a Component, Layer or Variable](runbooks/adding-components.md) | Maintenance |
 | [Adding an Alert](runbooks/adding-an-alert.md) | Maintenance |
