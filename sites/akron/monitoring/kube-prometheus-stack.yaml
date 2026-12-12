@@ -278,6 +278,25 @@ spec:
         secrets:
           - alertmanager-healthchecks
           - alertmanager-slack
+        # The notification log (what was sent to each receiver) and silences
+        # are snapshotted here every --data.maintenance-interval (15m) and on a
+        # clean shutdown. Without a volume they die with the pod, so a deploy
+        # ended every silence and dropped the [RESOLVED] for anything that
+        # resolved meanwhile (#837). Only a hard crash still loses up to 15m.
+        #
+        # Both snapshots peaked under 1KB over 7 days (*_snapshot_size_bytes,
+        # 2026-12-12). local-path never enforces the claim, so 100Mi is
+        # nominal, and it can't grow later (immutable template).
+        # Losing the volume is the old behaviour, so it needs no backup (#352).
+        #
+        # ASSUMES(single-node): local-path pins Alertmanager to this node.
+        storage:
+          volumeClaimTemplate:
+            spec:
+              accessModes: [ReadWriteOnce]
+              resources:
+                requests:
+                  storage: 100Mi
         resources:
           requests:
             cpu: 50m
