@@ -95,7 +95,13 @@ An alert ships in one PR: the rule, its tests, its runbook, and its Slack route.
 ## Post-checks
 
 The PR opens a change period (CONTRIBUTING.md, *Pull requests*), closed only
-when the alert has been seen to fire and resolve.
+when the alert has been seen to fire and resolve. A later change to the rule
+repeats these checks; a change only to its route needs just a hand-sent copy
+([Sending an alert by hand](#sending-an-alert-by-hand)).
+
+A hand-sent copy first is a cheap check of the route and the message, worth
+doing before a trigger that takes long or does harm. It never replaces the
+trigger: it skips the rule (pre-check 4).
 
 1. **The rule loaded, and nothing fires.** In Grafana, `ALERTS{alertname="<Name>"}`
    is empty at every site. Let the healthy system run past the rule's window
@@ -149,6 +155,35 @@ clean shutdown. The source lines are on #781 and #837.
   sends were attempted during it, `zerpzorp-akron-slack-delivery` goes down
   just after the WAN returns, while Slack works, and recovers within about 20
   minutes. That is expected.
+
+## Sending an alert by hand
+
+`amtool` posts an alert straight to Alertmanager, as Prometheus would, so it
+tests everything after the rule: the route, the Slack message, and delivery.
+Give it the alert's name, the labels the rule would set (`severity`, `site`,
+and whatever identifies the object), and its annotations with the values
+filled in, since Prometheus renders those and nothing does here. The commands
+run on the node, whose `date` is GNU:
+
+```sh
+kubectl -n monitoring exec alertmanager-kube-prometheus-stack-alertmanager-0 -c alertmanager -- \
+  amtool alert add alertname=<Name> severity=<severity> site=akron <labels...> \
+  --annotation=summary="TEST: <the summary, filled in>" \
+  --annotation=runbook_url=<the rule's runbook_url> \
+  --end="$(date -u -d '+3 min' +%Y-%m-%dT%H:%M:%SZ)" \
+  --alertmanager.url=http://localhost:9093
+```
+
+Start the summary with `TEST:` so nobody acts on it. `SlackDeliveryTest` has no
+rule, and tests delivery with nothing else involved, such as after rotating
+the Slack webhook.
+
+`[FIRING]` arrives after the Slack route's `group_wait`, and `[RESOLVED]` after
+`--end`. Alertmanager keeps alerts only in memory, so **a test that recreates
+the pod loses the alert**, and its `[RESOLVED]` never comes. Prometheus re-sends
+its own alerts to a new pod, resolved ones included; to stand in for it, send
+the same labels again once the pod is back, with `--start` in the past and
+`--end` now.
 
 ## Silencing
 
