@@ -42,7 +42,7 @@ this is resolved.
 the volume:
 
 ```sh
-df -h /var/lib/rancher/k3s/storage
+df -h /var/lib/rancher/k3s/storage    # local-path's default, which Akron uses
 ```
 
 Free space as for any full disk. Prometheus and Loki share it.
@@ -55,13 +55,36 @@ anything else, and check `dmesg` for the errors that caused it.
 
 ### `permission denied`
 
-The volume's directory on the node has lost its mode. `local-path` creates it
-world-writable, and Alertmanager runs as a non-root user:
+Alertmanager's group can no longer write to its data directory. That is the
+volume's `alertmanager-db` subdirectory, which the operator mounts at
+`/alertmanager`, not the volume's top directory. Read the group from the pod,
+and the path from the PV: the storage directory needs `sudo` even to list, so
+a glob finds nothing.
 
 ```sh
-kubectl -n monitoring get pvc | grep alertmanager   # the PV name, pvc-<uid>
-ls -ld /var/lib/rancher/k3s/storage/pvc-<uid>_monitoring_*
-sudo chmod 0777 /var/lib/rancher/k3s/storage/pvc-<uid>_monitoring_*
+kubectl -n monitoring exec alertmanager-kube-prometheus-stack-alertmanager-0 -c alertmanager -- id -g
+PV=$(kubectl -n monitoring get pvc alertmanager-kube-prometheus-stack-alertmanager-db-alertmanager-kube-prometheus-stack-alertmanager-0 -o jsonpath='{.spec.volumeName}')
+D=$(kubectl get pv "$PV" -o jsonpath='{.spec.hostPath.path}{.spec.local.path}')
+sudo stat -c '%a %A %g %n' "$D" "$D/alertmanager-db"
+```
+
+If the group matches `id -g` and lacks write, `sudo chmod g+w` on that
+directory, and on the top directory if that lost it too. Don't set a whole mode:
+it comes from `local-path` and the kubelet's `fsGroup` handling, neither of
+which this repo pins. If the group doesn't match, the volume was mounted for a
+different pod spec; that is a reset, below.
+
+### When a change of mode doesn't fix it
+
+Recreating the volume gives a fresh directory, but loses everything since the
+last good snapshot: Alertmanager's only copy of it is in the running pod. That
+includes the record that this alert's `[FIRING]` was sent, so its `[RESOLVED]`
+never comes: check `ALERTS` in Grafana instead of waiting for it.
+
+```sh
+kubectl -n monitoring delete pvc alertmanager-kube-prometheus-stack-alertmanager-db-alertmanager-kube-prometheus-stack-alertmanager-0 --wait=false
+kubectl -n monitoring delete pod alertmanager-kube-prometheus-stack-alertmanager-0
+kubectl -n monitoring get pvc,pod | grep alertmanager    # new claim Bound, pod Running
 ```
 
 ## Post-checks
@@ -75,6 +98,5 @@ sudo chmod 0777 /var/lib/rancher/k3s/storage/pvc-<uid>_monitoring_*
    ```
 
    and `alertmanager_nflog_maintenance_total` goes up.
-2. **The alert resolves**, up to an hour after the last failure, as the
-   failures leave its window. It doesn't resolve sooner, so a flat counter is
-   the real check.
+2. **The alert resolves** within 20 minutes of the last failure, once no
+   failure is left in the rule's 20-minute window.

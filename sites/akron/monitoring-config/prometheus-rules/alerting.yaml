@@ -19,17 +19,22 @@ spec:
         # two in a row mean it keeps failing. A naive `> 0` fires on the single
         # failure. Deciding takes 15-30 minutes from the first failure; the
         # risk is to the next pod recreation, so that wait costs little.
-        # It resolves up to an hour after the last failure, as the failures
-        # leave the window.
+        #
+        # The 20m term clears it within 20 minutes of the last failure, which
+        # is soon after the first good snapshot. Without it, the hour-long
+        # window held [FIRING] for up to an hour after the fix (#876's test).
+        # 20m is over one 15m interval, so it holds while saves keep failing.
         #
         # One series per snapshot, so the label says which file is failing.
         - alert: AlertmanagerSnapshotFailing
           expr: |
             label_replace(
-              increase(alertmanager_nflog_maintenance_errors_total[1h]) >= 2,
+              increase(alertmanager_nflog_maintenance_errors_total[1h]) >= 2
+                and increase(alertmanager_nflog_maintenance_errors_total[20m]) > 0,
               "snapshot", "nflog", "", "")
             or label_replace(
-              increase(alertmanager_silences_maintenance_errors_total[1h]) >= 2,
+              increase(alertmanager_silences_maintenance_errors_total[1h]) >= 2
+                and increase(alertmanager_silences_maintenance_errors_total[20m]) > 0,
               "snapshot", "silences", "", "")
           labels:
             severity: warning
