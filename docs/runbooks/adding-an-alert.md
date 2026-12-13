@@ -119,6 +119,7 @@ trigger: it skips the rule (pre-check 4).
    | To make… | Do | Don't |
    |---|---|---|
    | a workload fail | `kubectl -n <ns> scale deploy/<name> --replicas=0` | |
+   | Alertmanager's snapshots fail | On the node, `sudo chmod a-w` the volume's `alertmanager-db` subdirectory (the path is in [the alert's runbook](alertmanager-snapshot-failing.md#permission-denied)). Saves run every 15 minutes, so allow 30. Undo it with `sudo chmod a+w`, the exact inverse, so no remembered mode is needed | Reset the volume to undo it: the running pod holds the only record that `[FIRING]` was sent, so a reset means its `[RESOLVED]` never comes. `chmod` the volume's top directory: the operator mounts only the subdirectory, so saves still succeed |
    | a site go quiet | Remove the site from the UniFi Site Magic mesh, and add it back after. Site Magic has no other disconnect, and the collector buffers and backfills with no loss | An `iptables` DROP on the node: kube-router re-syncs its own rules above it within about 5 minutes |
 
 3. **Confirm in Slack**, with times, against the time worked out in step 2:
