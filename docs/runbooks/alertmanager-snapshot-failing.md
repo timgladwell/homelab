@@ -98,6 +98,5 @@ kubectl -n monitoring get pvc,pod | grep alertmanager    # new claim Bound, pod 
    ```
 
    and `alertmanager_nflog_maintenance_total` goes up.
-2. **The alert resolves**, up to an hour after the last failure, as the
-   failures leave its window. It doesn't resolve sooner, so a flat counter is
-   the real check.
+2. **The alert resolves** within 20 minutes of the last failure, once no
+   failure is left in the rule's 20-minute window.

@@ -42,11 +42,42 @@ tests:
                 recreated.
               runbook_url: >-
                 https://github.com/timgladwell/homelab/blob/main/docs/runbooks/alertmanager-snapshot-failing.md
-      # Still two failures in the window until the first (between 29m and
-      # 30m) leaves it.
-      - eval_time: 88m
+      # Recovered: the last failure (between 44m and 45m) leaves the 20m
+      # window at 64m, though both failures are still in the hour.
+      - eval_time: 63m
         alertname: AlertmanagerSnapshotFailing
         exp_alerts: *nflog
-      - eval_time: 90m
+      - eval_time: 65m
         alertname: AlertmanagerSnapshotFailing
         exp_alerts: []
+
+  # Saves keep failing, every 15m from 30m. The 20m window always holds one
+  # failure, so the alert holds between them.
+  - interval: 1m
+    input_series:
+      - series: >-
+          alertmanager_nflog_maintenance_errors_total{
+          pod="alertmanager-0", site="akron"}
+        values: '0x29 1x14 2x14 3x14 4x30'
+    alert_rule_test:
+      # Just before the fourth failure, 14m after the third.
+      - eval_time: 74m
+        alertname: AlertmanagerSnapshotFailing
+        exp_alerts:
+          - exp_labels:
+              pod: alertmanager-0
+              site: akron
+              snapshot: nflog
+              severity: warning
+            exp_annotations:
+              summary: >-
+                Alertmanager at akron has failed to save its nflog snapshot
+                3 times in the last hour.
+              description: >-
+                While snapshots fail, Alertmanager's next pod recreation
+                forgets everything since the last good one: silences set
+                since then end, and alerts that resolve while it is replaced
+                may get no [RESOLVED]. Nothing is lost until the pod is
+                recreated.
+              runbook_url: >-
+                https://github.com/timgladwell/homelab/blob/main/docs/runbooks/alertmanager-snapshot-failing.md
