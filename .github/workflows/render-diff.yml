@@ -3,8 +3,9 @@ name: Render diff
 
 # Comments on each pull request with what it changes in the rendered
 # manifests, per site — see .github/scripts/render-diff.sh. A review aid, so it lives
-# apart from Validate: it cannot fail a PR, and it is the only workflow that
-# needs to write to one.
+# apart from Validate: what the diff shows never fails it, and it is the only
+# workflow that needs to write to a PR. It fails only when flate cannot render,
+# so a broken diff shows red instead of posting nothing.
 on:  # yamllint disable-line rule:truthy
   pull_request:
 
@@ -50,15 +51,21 @@ jobs:
       # on, not origin/<base>: a re-run reuses the original merge commit while
       # the fetch brings today's base, so every later merge to main showed up
       # in the diff, reversed (#636's re-run, 2026-11-09).
+      #
+      # The script's exit status is kept until the summary is written, so a
+      # failed render still shows what it could, then fails the step.
       - name: Render diff
         run: |
-          ./.github/scripts/render-diff.sh "$(git rev-parse --short HEAD^1)" > "$RUNNER_TEMP/body.md"
+          rc=0
+          ./.github/scripts/render-diff.sh "$(git rev-parse --short HEAD^1)" > "$RUNNER_TEMP/body.md" || rc=$?
           cat "$RUNNER_TEMP/body.md" >> "$GITHUB_STEP_SUMMARY"
+          exit "$rc"
 
       # Updates one comment in place rather than adding one per push, found by
       # the marker the script writes on its first line. Posts a new comment
-      # only when there is something to show, so a PR that changes no manifest
-      # gets no comment at all.
+      # only when there is something to show, a diff or a failed render, so a
+      # PR that changes no manifest gets no comment at all. Runs after a failed
+      # render too, which is when the comment matters most.
       #
       # Skipped for forks, whose GITHUB_TOKEN is read-only whatever
       # `permissions:` says; the job summary above still has the diff.
@@ -66,13 +73,15 @@ jobs:
       # `permissions:` block above for them (changelog 2021-10-06), so they
       # get the comment.
       - name: Comment on PR
-        if: github.event.pull_request.head.repo.full_name == github.repository
+        if: ${{ !cancelled() && github.event.pull_request.head.repo.full_name == github.repository }}
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           body="$RUNNER_TEMP/body.md"
+          # Nothing to post when an earlier step failed before the render ran.
+          [[ -s "$body" ]] || exit 0
           # GitHub rejects comments over 65,536 characters. The job summary
           # keeps the whole diff, so a long one is cut here and linked.
           if [[ $(wc -c < "$body") -gt 60000 ]]; then
@@ -86,6 +95,6 @@ jobs:
                       | select(.body | startswith("<!-- flate-render-diff -->")) | .id' | tail -1)
           if [[ -n "$id" ]]; then
             gh api -X PATCH "repos/${GITHUB_REPOSITORY}/issues/comments/${id}" -F body=@"$body" > /dev/null
-          elif grep -q '^@@ ' "$body"; then
+          elif grep -qE '^(@@ |<!-- flate-render-failed -->)' "$body"; then
             gh pr comment "$PR" --body-file "$body"
           fi

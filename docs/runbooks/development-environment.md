@@ -172,10 +172,16 @@ workloads:
 
 ```bash
 flate build hr -p clusters/akron                      # every chart-rendered object
-flate diff all -p clusters/akron --base origin/main   # what this branch changes
+flate diff all -p clusters/akron --base origin/main \
+    --supply clusters/akron/flux-system/gotk-sync.yaml   # what this branch changes
 ```
 
-Every PR also gets the `flate diff` as a comment. Use `flate`, not `flux-local`,
+Without `--supply`, `flate diff` fails with `Kustomization
+flux-system/flux-system not found` for any change outside `flux-system/`:
+`.github/scripts/render-diff.sh` explains why.
+
+Every PR also gets the `flate diff` as a comment, and its *Render diff* check
+fails when flate cannot render. Use `flate`, not `flux-local`,
 which is deprecated and segfaults on current Flux.
 
 **Test an alert rule.** A test is a `<name>.test.yaml` beside the rules it
