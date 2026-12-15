@@ -4,11 +4,17 @@
 # as a PR comment. CI-only, so it lives beside the workflow rather than in
 # scripts/. Locally, read the same diff with flate's own human-readable output:
 #
-#   flate diff all -p clusters/akron --base origin/main
+#   flate diff all -p clusters/akron --base origin/main \
+#       --supply clusters/akron/flux-system/gotk-sync.yaml
 #
 # A review aid, not a check. A diff cannot pass or fail — it needs reading — so
 # it stays out of validate-k3s.sh, where every finding is an error. Validation
 # step 15 is the pass/fail half of the same rendering.
+#
+# A render that fails is different: this exits non-zero when flate does at any
+# site, and puts flate's errors in the comment. Step 15 cannot stand in for it:
+# it renders with `flate build`, which does not prune to what a change reaches,
+# so a failure only the diff hits (the --supply below) passes there.
 #
 # `flate diff all` covers both Kustomizations (after postBuild substitution)
 # and chart-rendered objects. The chart half is the part nothing else shows:
@@ -66,9 +72,28 @@ echo "A review aid; Validate's step 15 is the pass/fail check."
 # same objects reads as a render that failed (asked in the #641 review run).
 echo "Chart labels (\`helm.sh/chart\`, \`app.kubernetes.io/version\`, \`chart\`, \`checksum/\`) are stripped before diffing, so a chart bump showing only its version renders the same objects with these values. It does not prove every value is still read (#654)."
 
+# A Markdown code fence longer than any backtick run in $1, so the text cannot
+# end its own code block early.
+fence_for() {
+    local longest
+    longest=$(grep -o '`*' <<< "$1" | awk '{ if (length > n) n = length } END { print n + 0 }')
+    printf '`%.0s' $(seq 1 $(( longest > 2 ? longest + 1 : 3 )))
+}
+
+failed=0
 for site in $(sites); do
     # Strict, as Flux substitutes on the cluster; see step 15.
+    #
+    # --supply: flate's diff renders only the Kustomizations a change reaches,
+    # plus their dependsOn, but never loads the root `flux-system` Kustomization
+    # (gotk-sync.yaml) unless the change touches it, and reports it "not found".
+    # Every Kustomization depends on it through `infrastructure` (#839), so
+    # without this every PR outside flux-system/ fails on both sides. Supplied
+    # objects are reference-only, so it satisfies the dependency without being
+    # rendered. One flag serves both sides; gotk-sync.yaml is bootstrap output
+    # and only changes by hand.
     diff_out="$(cd "$work/head" && flate diff all -p "clusters/${site}" -P "$work/base/clusters/${site}" \
+        --supply "clusters/${site}/flux-system/gotk-sync.yaml" \
         --strict-substitutions -o github --no-progress 2> "$errors")"
     rc=$?
     changes=$(grep -c '^@@ ' <<< "$diff_out")
@@ -76,24 +101,39 @@ for site in $(sites); do
     echo
     echo "### ${site}"
     if [[ $rc -ne 0 ]]; then
+        failed=1
         cat "$errors" >&2
         # flate withholds a producer that failed to render on one side rather
         # than reporting its objects as wholesale adds or deletes, so a partial
-        # diff here is still accurate for everything it shows.
+        # diff here is still accurate for everything it shows. The marker makes
+        # the workflow post a comment even when there is no diff to show.
         echo
-        echo "flate exited ${rc}; anything that failed to render is left out of the diff below. Validate's step 15 reports why."
+        echo "<!-- flate-render-failed -->"
+        echo "> [!CAUTION]"
+        echo "> **flate exited ${rc} at ${site}.** Anything that failed to render is left out of the diff below, and this check fails until it renders."
+        echo
+        echo "<details><summary>flate's errors</summary>"
+        echo
+        # flate's own messages, naming only paths and objects from this PR's
+        # content; fenced for the reason given at the diff below.
+        err=$(< "$errors")
+        fence=$(fence_for "$err")
+        echo "$fence"
+        echo "$err"
+        echo "$fence"
+        echo
+        echo "</details>"
     fi
     echo
     if [[ -z "$diff_out" ]]; then
-        echo "No rendered changes."
+        if [[ $rc -eq 0 ]]; then echo "No rendered changes."; else echo "No diff to show."; fi
         continue
     fi
     # The diff is this PR's own content, rendered back into this PR, so it is
     # not reaching anyone the author could not already write to. The fence is
     # still longer than any backtick run the diff contains, so a manifest that
     # happens to hold a fence cannot end the code block early.
-    longest=$(grep -o '`*' <<< "$diff_out" | awk '{ if (length > n) n = length } END { print n + 0 }')
-    fence=$(printf '`%.0s' $(seq 1 $(( longest > 2 ? longest + 1 : 3 ))))
+    fence=$(fence_for "$diff_out")
     echo "<details><summary>${changes} changed path$([[ $changes -eq 1 ]] || echo s)</summary>"
     echo
     echo "${fence}diff"
@@ -102,3 +142,4 @@ for site in $(sites); do
     echo
     echo "</details>"
 done
+exit "$failed"
