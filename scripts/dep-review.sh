@@ -21,10 +21,30 @@
 # render-diff.yml commented, the CI check results, and any runbook named after
 # the dependency. The embedded notes are untrusted as to *which* release they
 # describe: in a monorepo Renovate can attach another chart's notes (#636 got
-# prometheus-blackbox-exporter's for kube-state-metrics).
+# prometheus-snmp-exporter's for kube-state-metrics).
 #
 # Read-only against GitHub; it never touches a site.
 set -euo pipefail
+
+# wrong_package <dependency> <notes>: a warning line for each release the notes
+# link to that names neither <dependency> nor looks like a single project's
+# version. A monorepo release that doesn't name the dependency means the notes
+# are another chart's (#633 and #726 got pyroscope's for alloy, #636
+# prometheus-snmp-exporter's for kube-state-metrics). The name may be in the
+# repo rather than the tag: grafana/alloy tags its chart `helm-chart/1.16.1`.
+# Plain `vX.Y.Z` tags are single-project repos. A tag ends at `)` in a
+# Markdown link, or at `>` in an autolink. tests/test_dep_review.py.
+wrong_package() {
+  local dep=${1##*/} repo tag
+  while read -r repo tag; do
+    [[ "$tag" == v[0-9]* || "$tag" == [0-9]* || "$tag" == *"$dep"* || "$repo" == *"$dep"* ]] ||
+      echo "> ⚠ WRONG PACKAGE? release \`$repo\` \`$tag\` does not name \`$dep\`"
+  done < <(grep -oE '[^/ (]+/[^/ (]+/releases/tag/[^)> ]+' <<<"$2" |
+    sed -E 's#/releases/tag/# #' | sort -u)
+}
+
+# Sourced (by the tests), only define the function.
+[[ ${BASH_SOURCE[0]} == "$0" ]] || return 0
 
 if [[ $# -eq 0 ]]; then
   # The judge reads this checkout's values, runbooks and host-state, and the
@@ -161,13 +181,7 @@ echo '## Release notes embedded by the bot'
 notes=$(awk '/^### Release Notes/{on=1;next} /^### Configuration/{on=0} on' <<<"$body")
 [[ -n "$notes" ]] || notes=$(sed '/Dependabot commands and options/,$d' <<<"$body")
 echo "$notes"
-# A monorepo tag that doesn't name this dependency means the notes are another
-# chart's (2 of 7 in the first run: pyroscope's for alloy, blackbox-exporter's
-# for kube-state-metrics). Plain `vX.Y.Z` tags are single-project repos.
-while IFS= read -r tag; do
-  [[ "$tag" == v[0-9]* || "$tag" == [0-9]* || "$tag" == *"${name##*/}"* ]] ||
-    echo "> ⚠ WRONG PACKAGE? release tag \`$tag\` does not name \`${name##*/}\`"
-done < <(grep -oE 'releases/tag/[^)]+' <<<"$notes" | sed 's#releases/tag/##' | sort -u)
+wrong_package "$name" "$notes"
 
 echo
 echo '## PR diff'
