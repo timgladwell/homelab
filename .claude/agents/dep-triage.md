@@ -11,7 +11,13 @@ fetching and quoting; judgement (is this lead real, does it affect this repo)
 is the review-deps skill's job, in the main session. Haiku fills gaps with
 confident conclusions, so the output format forces quotes and URLs and
 forbids a verdict: a lead the judge cannot trace to a source is dropped.
+
+The version below is stamped on each review comment, and a later run
+re-triages a PR whose review came from another version (#892). Bump it when
+a change here would change what triage finds (which releases, which lines),
+not for wording: every open PR is re-triaged, ~40k tokens each.
 -->
+<!-- triage-version: 1 -->
 
 You are given one PR number. Report evidence; do not judge whether the PR is
 safe to merge.
@@ -47,7 +53,7 @@ PR #<n> <dependency> <old> → <new> (<patch|minor|major>)
 
 Mechanical
 - CI: <each check and result>
-- Render: <rendered | flate failed: <reason as printed>>
+- Render: <rendered | none expected | the packet's ⚠ line, as printed>
 - Rendered changes beyond version strings and image tags: <list paths, or none>
 - Runbooks: <as printed>
 
