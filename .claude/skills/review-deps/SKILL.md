@@ -20,27 +20,32 @@ message to Tim; don't pull for him, and don't review from the stale checkout.
 ## 2. Triage, in parallel
 
 First run `scripts/dep-review.sh previous <pr>` for every PR. It reads the
-earlier review and checks, at no token cost, what can change while the head
-stays put: CI re-running, a conflict with main, and main changing a file the
-PR touches. Its last status line is `RETRIAGE: yes (<reasons>)` or
-`RETRIAGE: no`.
+earlier review's state line and checks, at no token cost, what has changed
+since. It ends with two status lines:
+
+- `RETRIAGE: yes (<reasons>)` when there is no earlier review, the version
+  range changed, or the review came from another `triage-version` of the
+  agent's prompt. Triage's output depends on nothing else.
+- `REJUDGE: yes (<reasons>)` also for a moved head with the same range (a
+  rebase), CI re-running, a conflict with main, or main changing a file the
+  PR touches. These change what the judge looks at, not the release notes.
 
 Spawn one `dep-triage` agent per PR that prints `RETRIAGE: yes`, all in one
 message. Give each only its PR number. Note each agent's token count from its
 completion notice, for the cost line.
 
-A PR with `RETRIAGE: no` is not re-triaged: its version range is unchanged,
-so its release notes and leads are too, and the earlier review's *Leads
+A PR with `RETRIAGE: no` is not re-triaged: the earlier review's *Leads
 checked* stands in for the triage report. It is **still gated, judged and
 planned** from a fresh packet. The packet is free, and the merge plan spans
-every open PR. A packet flag the earlier review doesn't address (a
-`⚠ LOCAL TOOL` or `⚠ WRONG PACKAGE?` added since) is new evidence under
-step 6's rules. Re-triage it anyway if the judge finds a reason the script
-can't see, e.g. a held PR whose unblock condition may have been met
-upstream.
+every open PR. `REJUDGE`'s reasons say where to look first. A packet flag the
+earlier review doesn't address (a `⚠ LOCAL TOOL` or `⚠ WRONG PACKAGE?` added
+since) is new evidence under step 6's rules. Re-triage it anyway if the
+judge finds a reason the script can't see, e.g. a held PR whose unblock
+condition may have been met upstream.
 
 `/review-deps full` re-triages every PR. Use it when upstream may have
-edited release notes after the fact, or the agent's prompt has changed.
+edited release notes after the fact, or the agent's prompt changed without a
+version bump.
 
 ## 3. Gate
 
@@ -51,8 +56,8 @@ A PR goes to judging if **any** of these hold; otherwise it is mechanical:
 - rendered changes beyond version strings and image tags;
 - a lead that says breaking, removed, renamed, migration or required action,
   or touches CRDs;
-- a coverage gap the triage could not fill, or the packet's ⚠ NO RENDERED
-  DIFF;
+- a coverage gap the triage could not fill, or the packet's ⚠ RENDER FAILED
+  or ⚠ NO RENDERED DIFF;
 - a runbook named after the dependency.
 
 **GitHub Actions bumps** (the PR only touches `.github/`) render nothing, so
@@ -74,6 +79,10 @@ Haiku quotes some lead for every PR, so "any lead" sent all seven of the
 first run to judging. A changed default that matters shows up in the
 rendered diff; one that doesn't render is for a component this repo
 disables.
+
+**⚠ NOT RENDERED** (a head from before #888's render-diff fix) is held, not
+judged: the remedy is a rebase, so its review says to tick Renovate's rebase
+box or comment `@dependabot rebase`, and the next run reviews the new head.
 
 A mechanical PR is reported as ready to merge, with the evidence that made it
 mechanical. Nothing else is done for it.
@@ -145,8 +154,12 @@ restart or two of the observability plane's own signals for a change to it.
 
 Every PR in the run gets a review, mechanical and held ones included. Write
 it to a file and post with `scripts/dep-review.sh post <pr> <file>`, which
-replaces an earlier review comment instead of stacking a second one. The
-head SHA is the packet's `<!-- head: … -->` line.
+replaces an earlier review comment instead of stacking a second one. Add
+`triaged` as a fourth argument when this run triaged the PR, so its state
+records today's range and prompt version; without it they are carried from
+the earlier review. `post` writes that state line itself, and refuses a
+review whose `Reviewed at` is not the PR's current head. The head SHA is the
+packet's `<!-- head: … -->` line.
 
 **Before posting, read the earlier review** with `scripts/dep-review.sh
 previous <pr>`. A re-run must not replace good analysis with worse because
@@ -166,11 +179,10 @@ something failed this time:
   this run doesn't count as new evidence; where this run could not check
   something the earlier one did, carry the earlier finding over and say so.
 - **Same head, same conclusions:** do not post, unless the merge plan
-  changed; then update only the heading's batch and the table. **Exception:
-  a PR this run re-triaged is always re-posted**, with only its
-  `Reviewed at … on <date>` line changed if nothing else did. `previous`
-  measures "since the review" from the comment's last edit, so an unposted
-  re-triage would trigger the same re-triage on every later run.
+  changed; then update only the heading's batch and the table. A PR this run
+  re-triaged because its review came from another prompt version is
+  re-posted with `triaged`, changing nothing else, so its state records the
+  new version.
 
 GitHub keeps every comment's edit history, so nothing is lost outright; the
 rule is about what Tim reads when he merges.
@@ -240,7 +252,7 @@ Then report here: one table of PR, verdict, batch and what happened to its
 comment (new, replaced because the head moved, revised, kept with only the
 plan updated, or unchanged), with a link to each comment. End with a cost
 line (PRs total, PRs re-triaged and why, PRs judged, triage tokens per agent
-and in total) and append it to #641 while the process is being measured.
+and in total).
 
 ## Boundaries
 
