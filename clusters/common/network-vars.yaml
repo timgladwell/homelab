@@ -1,6 +1,6 @@
 ---
 # Values that are the same at every site, or that describe one site to all the
-# others. Substituted into every layer alongside clusters/<site>/cluster-vars.yaml.
+# others. Substituted into every layer alongside clusters/<site>/variables/cluster-vars.yaml.
 #
 # The split is about *ownership*, not about which file is tidier:
 #

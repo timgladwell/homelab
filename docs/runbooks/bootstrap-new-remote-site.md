@@ -21,7 +21,7 @@ If this is a brand-new device (not just a Flux re-bootstrap on existing hardware
 
    Keep `monitoring/collector-hostaliases.yaml` as copied: it names Akron, not the site holding it, so every remote site's copy is identical.
 
-   Then set this site's values in `clusters/<site>/cluster-vars.yaml`: `SITE_NAME` (the site identifier, [naming convention](../current-state/naming-convention.md)), `SITE_DOMAIN`, and its static IPs `METALLB_ADDRESS_RANGE`, `METALLB_TRAEFIK_IP`, `METALLB_PIHOLE_IP`, `METALLB_SYSLOG_IP` (`.81`, like every site), `NODE_IP`, `LAN_CIDR`, `LAN_GATEWAY`. Don't add `METRICS_INGEST_URL` or `LOGS_INGEST_URL`: a remote site takes Akron's from `network-vars.yaml`.
+   Then set this site's values in `clusters/<site>/variables/cluster-vars.yaml`: `SITE_NAME` (the site identifier, [naming convention](../current-state/naming-convention.md)), `SITE_DOMAIN`, and its static IPs `METALLB_ADDRESS_RANGE`, `METALLB_TRAEFIK_IP`, `METALLB_PIHOLE_IP`, `METALLB_SYSLOG_IP` (`.81`, like every site), `NODE_IP`, `LAN_CIDR`, `LAN_GATEWAY`. Don't add `METRICS_INGEST_URL` or `LOGS_INGEST_URL`: a remote site takes Akron's from `network-vars.yaml`.
 
    The copied `sites/<site>/infrastructure/site.conf` already resolves Akron's names, which this site needs too; add any records of its own. Keep the file even if it holds no records: `policy/pihole_dnsmasq_site.rego` fails the build without it, because a site with no file is indistinguishable from a site that wants no DNS records.
 

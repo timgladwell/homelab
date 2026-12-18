@@ -16,9 +16,9 @@
 # one), each time only failing on a site being brought up from scratch, which is
 # the worst place to find out.
 #
-# A dependsOn on flux-system alone still counts as dependency-free: flux-system
-# applies only Flux's own objects and the variable ConfigMaps, so it orders the
-# layer after the variables (#300) but provides no CRDs.
+# A dependsOn on `variables` alone still counts as dependency-free: it applies
+# only the variable ConfigMaps, so it orders the layer after the variables
+# (#300) but provides no CRDs.
 #
 # Scope: only dependency-free Kustomizations are checked. Later layers can rely
 # on CRDs from the layers they depend on, and resolving that properly would mean
@@ -39,9 +39,9 @@ for site in $(sites); do
     while read -r ks path; do
         [[ -n "$ks" ]] || continue
 
-        # Only Kustomizations that run first: none, or only flux-system, in dependsOn.
+        # Only Kustomizations that run first: none, or only variables, in dependsOn.
         awk '/^  dependsOn:/ { d = 1; next }
-             d && /^    - name:/ { if ($3 != "flux-system") other = 1; next }
+             d && /^    - name:/ { if ($3 != "variables") other = 1; next }
              d && !/^    / { d = 0 }
              END { exit !other }' "clusters/${site}/${ks}.yaml" && continue
         checked=$((checked + 1))

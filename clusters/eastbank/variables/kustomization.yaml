@@ -1,0 +1,14 @@
+---
+# The two variable ConfigMaps, and nothing else: what the `variables` Flux
+# Kustomization (clusters/<site>/variables.yaml) applies. Every layer reads them
+# through postBuild.substituteFrom, so they are an input to every layer and stay
+# under clusters/<site>/ rather than sites/<site>/ (ADR 0004).
+#
+# Estate-wide values come through ../../common, which has its own
+# kustomization.yaml because kustomize's load restrictions only let a build
+# cross into a sibling directory through one.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../common
+  - cluster-vars.yaml
