@@ -199,4 +199,4 @@ Only needed when the bump is a **major** release, when the `flux install --expor
    flux install --export > clusters/akron/flux-system/gotk-components.yaml
    flux install --export > clusters/eastbank/flux-system/gotk-components.yaml
    ```
-4. Confirm the two files still match, run the four checks, then validate, commit and open a PR as normal.
+4. Confirm the two files still match, run [the checks above](#the-seven-checks), then validate, commit and open a PR as normal.
