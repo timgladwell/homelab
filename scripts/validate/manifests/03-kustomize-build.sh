@@ -16,7 +16,7 @@
 # Which ConfigMaps those are is not passed in — substitute.py reads the
 # substituteFrom lists out of this very output, so it uses whatever each site
 # actually declares (today clusters/common/network-vars.yaml plus that site's
-# cluster-vars.yaml).
+# clusters/<site>/variables/cluster-vars.yaml).
 REPO_ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 cd "$REPO_ROOT" || exit 1
 source "$(dirname "$0")/lib-sites.sh"
@@ -29,7 +29,8 @@ for site in $(sites); do
     : > "$out"
     checked=$((checked + 1))
 
-    # Flux bootstrap manifests, cluster-vars, and the Kustomization objects.
+    # Flux bootstrap manifests and the Kustomization objects. The variable
+    # ConfigMaps arrive with the `variables` Kustomization's build below.
     if ! kustomize build "./clusters/${site}" >> "$out"; then
         echo "✗ [$site] kustomize build ./clusters/${site} failed"
         fail=1

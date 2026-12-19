@@ -16,11 +16,11 @@ flux install --export | diff clusters/akron/flux-system/gotk-components.yaml -
 
 No output means Renovate regenerated correctly, whatever the diff looked like. Any output means it did not — see [Regenerating by hand](#regenerating-by-hand).
 
-The six checks below are what "review" means. They are all answerable from git and the release notes; none require cluster access.
+The seven checks below are what "review" means. They are all answerable from git and the release notes; none require cluster access.
 
 > **Validation passing is not evidence the upgrade is safe.** `flux build` uses the Flux **CLI**, and the CLI and the controllers do not always behave identically — see [check 5](#5-behaviour-changes-in-substitution). CI went green on the v2.9.4 upgrade and Akron's `monitoring` Kustomization broke on merge. The checks below are the real gate.
 
-## The six checks
+## The seven checks
 
 ### 1. Removed APIs
 
@@ -113,6 +113,10 @@ count by (site, reason) (count_over_time(gotk_resource_info[7d]))
 
 Expect a short list of CamelCase values and no `@`. If a suffix appears, drop the label and fix the panels.
 
+### 7. The same-commit dependency hold
+
+Every layer waits for this commit's variables through `infrastructure`'s `dependsOn: variables` (`clusters/<site>/infrastructure.yaml`, #300). That relies on kustomize-controller holding a Kustomization until a dependency **on the same source** has applied the same revision, which is controller behaviour rather than documented API: the API promises only "after the dependency is ready". If the upgrade moves kustomize-controller, read `checkDependencies` in the target version's `internal/controller/kustomization_controller.go` and confirm it still returns `dependency '%s' revision is not up to date` for a same-source dependency whose `lastAppliedRevision` is behind the artifact. If it doesn't, a PR that adds a variable and its first use can fail strict substitution again.
+
 Then run `./scripts/validate-k3s.sh` and merge.
 
 ## Flux CRDs need no manual step
@@ -133,7 +137,7 @@ Akron is the canary, and the branch layout enforces it — Akron's `GitRepositor
 2. Confirm Akron is healthy (below). Reconciliation pauses for ~1–2 minutes during the restart; nothing breaks, work queues up.
 3. Run the **Promote to stable** workflow from the Actions tab. Eastbank upgrades.
 4. Upgrade the `flux` CLI on **both boxes** to match — see below. Flux does not do this for you.
-5. Confirm the controllers' signals with the post-checks in [Planning a Workload's Observability](workload-observability.md#post-checks). Its pre-checks go alongside the six checks above.
+5. Confirm the controllers' signals with the post-checks in [Planning a Workload's Observability](workload-observability.md#post-checks). Its pre-checks go alongside the seven checks above.
 
 ```bash
 flux version      # server-side versions, not just the CLI
@@ -195,4 +199,4 @@ Only needed when the bump is a **major** release, when the `flux install --expor
    flux install --export > clusters/akron/flux-system/gotk-components.yaml
    flux install --export > clusters/eastbank/flux-system/gotk-components.yaml
    ```
-4. Confirm the two files still match, run the four checks, then validate, commit and open a PR as normal.
+4. Confirm the two files still match, run [the checks above](#the-seven-checks), then validate, commit and open a PR as normal.

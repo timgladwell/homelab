@@ -1,6 +1,6 @@
 ---
 # Akron's metrics ingest point inside the cluster: what the collector at this
-# site writes to (METRICS_INGEST_URL in clusters/akron/cluster-vars.yaml) and
+# site writes to (METRICS_INGEST_URL in clusters/akron/variables/cluster-vars.yaml) and
 # what metrics-ingest-ingressroute.yaml routes remote sites to.
 #
 # Ours rather than the chart's kube-prometheus-stack-prometheus, so the

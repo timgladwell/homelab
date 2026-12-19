@@ -11,6 +11,7 @@
 | 2026-08-06 | Tim | `base/` + `sites/` + `clusters/` layering replaces diffing sites against Akron |
 | 2026-10-06 | Tim and Claude | Written up as an ADR from CLAUDE.md (#402) |
 | 2026-11-30 | Tim and Claude | A secret that belongs to the whole estate lives once in `base/`; there were no shared secrets before (#756) |
+| 2026-12-18 | Tim and Claude | The variable ConfigMaps get their own `variables` Kustomization under `clusters/<site>/`, not the root `flux-system` one, so no layer depends on the root (#887) |
 
 ## Context
 
@@ -32,7 +33,7 @@ Three layers, composed many-to-many:
 |---|---|---|
 | Component | `base/<component>/` | Site-agnostic definitions, and secrets that belong to the whole estate. No site values; anything that differs per site is a `${VAR}` placeholder. |
 | Site | `sites/<site>/<layer>/` | This site's secrets, patches, and the list of `base/` components it wants. One subdirectory per Flux Kustomization. |
-| Entry point | `clusters/<site>/` | Flux bootstrap manifests, `cluster-vars.yaml`, and the Flux `Kustomization` objects pointing at `sites/<site>/<layer>/`. |
+| Entry point | `clusters/<site>/` | Flux bootstrap manifests, `variables/` (`cluster-vars.yaml`), and the Flux `Kustomization` objects pointing at `sites/<site>/<layer>/` and `clusters/<site>/variables/`. |
 
 **`base/` never contains anything site-specific.** A site opts into a component
 by listing it, and opts out by not listing it. A `$patch: delete` against `base/`
@@ -40,8 +41,11 @@ means the layering is wrong.
 
 **`clusters/<site>/` is what Flux needs to reconcile this site; `sites/<site>/` is
 what the site deploys.** `cluster-vars.yaml` is identity, not deployment: it is
-reconciled by `flux-system` before any layer and is an input to every layer via
-`postBuild.substituteFrom`, so no layer can supply it.
+an input to every layer via `postBuild.substituteFrom`, so no layer can supply
+it. Both variable ConfigMaps are applied by a `variables` Kustomization of their
+own, before any layer: `infrastructure` depends on it, and every other layer on
+`infrastructure`. Nothing depends on the root `flux-system` Kustomization, which
+applies only Flux's own objects and the Kustomization objects.
 
 **Variables come from two ConfigMaps**, substituted into every layer,
 `network-vars` first:
@@ -49,7 +53,7 @@ reconciled by `flux-system` before any layer and is an input to every layer via
 | ConfigMap | File | Holds |
 |---|---|---|
 | `network-vars` | `clusters/common/network-vars.yaml` | What the estate is: values identical at every site, including how one site reaches another. |
-| `cluster-vars` | `clusters/<site>/cluster-vars.yaml` | What this site is: values that differ per site. |
+| `cluster-vars` | `clusters/<site>/variables/cluster-vars.yaml` | What this site is: values that differ per site. |
 
 A cross-site value has to live in `common/`, because a site cannot read another
 site's `cluster-vars`.
@@ -102,6 +106,14 @@ protect nothing, and copies would only have to be kept in step.
   site-specific. Rejected: it is an input to every layer rather than an output of
   one, and `clusters/<site>/kustomization.yaml` could only reach it through a
   top-level `sites/<site>/kustomization.yaml` shaped unlike every per-layer one.
+- **The root `flux-system` Kustomization applies the variables, and
+  `infrastructure` depends on it.** Tried in #839, and gives the right ordering.
+  Rejected: it makes a layer depend on its own parent. The root applies the
+  layers' Kustomization objects and Flux's controllers, so any failure there
+  holds every layer, and the root could never wait on its children without a
+  deadlock. The layers need only the variables, so they depend only on those.
+  What exposed it was a rendering tool that could not resolve the dependency
+  (#887); Flux's own example repository has no layer depending on the root.
 - **Diffing each site against Akron.** The layout before this decision: the
   shared directory was really Akron's config, Akron's Pi-hole secret included,
   and every other site was a diff against it — a `$patch: delete` on the secret,

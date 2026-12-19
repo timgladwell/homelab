@@ -33,7 +33,7 @@ for site in $(sites); do
 
     if [[ -n "$leftover" ]]; then
         echo "[$site] ERROR: unsubstituted variables left in the built output —"
-        echo "        define them in clusters/${site}/cluster-vars.yaml (site-specific)"
+        echo "        define them in clusters/${site}/variables/cluster-vars.yaml (site-specific)"
         echo "        or clusters/common/network-vars.yaml (estate-wide):"
         echo "$leftover" | sed 's/^/  - /'
         fail=1

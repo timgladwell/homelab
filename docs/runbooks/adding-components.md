@@ -117,13 +117,13 @@ otherwise in `sites/<site>/infrastructure/site.conf`.
 
 **A variable:** decide its owner first — identical at every site means
 `clusters/common/network-vars.yaml`; different per site means every
-`clusters/<site>/cluster-vars.yaml` that reconciles a consumer. Add it in the
-same PR as the manifest that uses it. Both files are applied by `flux-system`,
-and `infrastructure` (which every other layer depends on) has `dependsOn:
-flux-system`, so no layer substitutes a commit until `flux-system` has applied
-that commit's variables. A new top-level layer must keep that chain, or it can
-reconcile first and fail strict substitution with `variable not set (strict
-mode)` (#300). Validation can't catch that, because it reads the working tree,
+`clusters/<site>/variables/cluster-vars.yaml` that reconciles a consumer. Add it
+in the same PR as the manifest that uses it. Both files are applied by the
+`variables` Kustomization, and `infrastructure` (which every other layer depends
+on) has `dependsOn: variables`, so no layer substitutes a commit until
+`variables` has applied that commit's variables. A new top-level layer must keep
+that chain, or it can reconcile first and fail strict substitution with
+`variable not set (strict mode)` (#300). Validation can't catch that, because it reads the working tree,
 not the cluster. Grep before adding: nothing reports an unused variable.
 
 **A new top-level Flux Kustomization** (only for different `dependsOn`, SOPS
