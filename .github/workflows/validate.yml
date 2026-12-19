@@ -56,7 +56,7 @@ env:
   # Lints every shell script (step 19). shellcheck-py wraps the shellcheck
   # binary; its fourth component is the wrapper's revision.
   # renovate: datasource=pypi depName=shellcheck-py
-  SHELLCHECK_VERSION: 0.11.0.1
+  SHELLCHECK_VERSION: 0.12.0.1
   # No ALLOY_VERSION pin: the manifests job derives it from the alloy chart.
 
 # One job per group of scripts/validate-k3s.sh, so each installs only the tools
