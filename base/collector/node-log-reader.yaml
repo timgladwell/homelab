@@ -26,7 +26,7 @@ spec:
       chart: alloy
       # CI validates with this chart's appVersion (validate.yml), and fails if
       # this and the other alloy release differ.
-      version: "1.16.0"
+      version: "1.17.0"
       sourceRef:
         kind: HelmRepository
         name: grafana
