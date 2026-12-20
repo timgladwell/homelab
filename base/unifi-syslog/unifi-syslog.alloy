@@ -69,6 +69,24 @@ loki.relabel "unifi_syslog" {
 loki.process "unifi_syslog" {
   forward_to = [loki.write.default.receiver]
 
+  // TEMPORARY(until: 2027-03-31, issue: #909): remove once a U6-LR firmware
+  // after 6.7.63 stops logging this message.
+  // DROP(saves: ~620 MB/day, measured: 2026-12-20): 99% of one kernel message
+  // that the U6-LR repeats ~3,500 times a minute. The Loki rules re-read 24h of
+  // this stream on every run, so the flood held Loki at its CPU limit.
+  //
+  // 1% is kept so the flood stays visible in Loki. The exact rate is
+  // loki_process_dropped_lines_total{reason="u6lr_vht_ch_layout"}; it falls to
+  // zero when the message stops.
+  stage.match {
+    selector = "{job=\"unifi-os-log\"} |= \"vht_cent_ch_freq(): vht_ch_layout is null\""
+
+    stage.sampling {
+      rate                = 0.01
+      drop_counter_reason = "u6lr_vht_ch_layout"
+    }
+  }
+
   // Raw mode strips <PRI>; what's left is an RFC 3164 timestamp, sometimes an
   // ISO one after it (UniFi OS's CEF), then a hostname unless the sender left
   // it out. A token followed by `[` or `:` is the program, not a hostname, so
