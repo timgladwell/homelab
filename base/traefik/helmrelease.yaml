@@ -153,6 +153,12 @@ spec:
       - "--api.insecure=true"  # Enable dashboard API (internal network only)
       - "--providers.kubernetesingress.ingressclass=traefik"
 
+    # Traefik warns at startup that TLS options "default" and servers transport
+    # "default@internal" can use a key exchange that is not post-quantum.
+    # Neither is set in git, so both run on Traefik's defaults: X25519MLKEM768
+    # with a peer that supports it, a classical curve with one that doesn't.
+    # Setting them is #861.
+
     # Logging for troubleshooting
     log:
       level: INFO

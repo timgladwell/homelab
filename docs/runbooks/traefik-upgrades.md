@@ -29,4 +29,4 @@ For any Traefik Helm chart version bump:
 
    Traefik's levels are ANSI-coloured: the letter before `WRN` is the `m` that ends the colour code. A word boundary (`\bWRN\b`) therefore never matches, and finds nothing on a pod full of errors. The second filter drops access-log lines, whose paths can contain any of these letters.
 
-   Expect no lines except `A new release of Traefik has been found`, which appears once a newer version is out. Any other warning names an option to set. Decide it, or record in `base/traefik/helmrelease.yaml` why the default stands.
+   Expect no lines except `A new release of Traefik has been found`, which appears once a newer version is out, and the "not post-quantum" warnings, which are #861. Any other warning names an option to set. Decide it, or record in `base/traefik/helmrelease.yaml` why the default stands.
