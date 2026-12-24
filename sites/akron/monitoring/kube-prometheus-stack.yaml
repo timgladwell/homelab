@@ -107,7 +107,11 @@ spec:
             memory: 64Mi
           limits:
             cpu: 100m
-            memory: 128Mi
+            # Per sidecar. Each reload runs the chart's Python script beside
+            # the sidecar's own process: ~77Mi held (2026-12-22) plus ~34Mi,
+            # estimated. Not 192Mi: with two sidecars, a Grafana rollout's
+            # second pod would then exceed the namespace's ResourceQuota.
+            memory: 160Mi
         dashboards:
           enabled: true
           searchNamespace: ALL

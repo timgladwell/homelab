@@ -215,6 +215,12 @@ clusterrole-traefik-traefik AVD-KSV-0041
 # (rbac.useExistingClusterRole) is the only way out, and costs more than it buys.
 clusterrole-kube-prometheus-stack-grafana-clusterrole AVD-KSV-0041
 
+# The script those sidecars run to make Grafana reload. It reads Grafana's admin
+# password from the environment, so the ConfigMap holds the variable's name and
+# never its value.
+monitoring/configmap-kube-prometheus-stack-grafana-sidecar-reload AVD-KSV-0109
+monitoring/configmap-kube-prometheus-stack-grafana-sidecar-reload AVD-KSV-01010
+
 # Prometheus discovers its ServiceMonitors' targets through the API, so its pod
 # needs its token. Alertmanager, which does not, has it turned off.
 monitoring/prometheus-kube-prometheus-stack-prometheus AVD-KSV-0036
