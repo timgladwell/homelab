@@ -91,7 +91,7 @@ for kustomization in $KUSTOMIZATIONS; do
     echo "Checking: ${kustomization}"
     
     # Check if SOPS decryption is already configured
-    if kubectl get kustomization "${kustomization}" -n flux-system -o yaml | grep -q "provider: sops"; then
+    if grep -q "provider: sops" <<<"$(kubectl get kustomization "${kustomization}" -n flux-system -o yaml)"; then
         echo "  ✓ SOPS already enabled in ${kustomization}"
     else
         echo "  → SOPS not enabled in ${kustomization}"
@@ -120,7 +120,7 @@ echo "Checking if SOPS decryption is working..."
 echo ""
 
 # Check if any encrypted secrets are in the repo
-if find "${PROJECT_ROOT}" -name "*.sops.yaml" 2>/dev/null | head -n 1 | grep -q .; then
+if [[ -n "$(find "${PROJECT_ROOT}" -name "*.sops.yaml" 2>/dev/null)" ]]; then
     echo "Found SOPS-encrypted files in repository"
     echo ""
     
