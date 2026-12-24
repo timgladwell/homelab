@@ -62,13 +62,13 @@ and the path from the PV: the storage directory needs `sudo` even to list, so
 a glob finds nothing.
 
 ```sh
-kubectl -n monitoring exec alertmanager-kube-prometheus-stack-alertmanager-0 -c alertmanager -- id -g
+kubectl -n monitoring get pod alertmanager-kube-prometheus-stack-alertmanager-0 -o jsonpath='{.spec.securityContext.runAsGroup}{"\n"}'
 PV=$(kubectl -n monitoring get pvc alertmanager-kube-prometheus-stack-alertmanager-db-alertmanager-kube-prometheus-stack-alertmanager-0 -o jsonpath='{.spec.volumeName}')
 D=$(kubectl get pv "$PV" -o jsonpath='{.spec.hostPath.path}{.spec.local.path}')
 sudo stat -c '%a %A %g %n' "$D" "$D/alertmanager-db"
 ```
 
-If the group matches `id -g` and lacks write, `sudo chmod g+w` on that
+If the group matches `runAsGroup` and lacks write, `sudo chmod g+w` on that
 directory, and on the top directory if that lost it too. Don't set a whole mode:
 it comes from `local-path` and the kubelet's `fsGroup` handling, neither of
 which this repo pins. If the group doesn't match, the volume was mounted for a
