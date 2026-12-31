@@ -180,6 +180,9 @@ Without `--supply`, `flate diff` fails with `Kustomization
 flux-system/flux-system not found` for any change outside `flux-system/`:
 `.github/scripts/render-diff.sh` explains why.
 
+`flate diff` leaves out Secrets and CRDs by default. Add `--skip-kinds Secret` to
+see what a change does to CRDs.
+
 Every PR also gets the `flate diff` as a comment, and its *Render diff* check
 fails when flate cannot render. Use `flate`, not `flux-local`,
 which is deprecated and segfaults on current Flux.
