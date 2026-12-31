@@ -49,13 +49,26 @@ version bump.
 
 ## 3. Gate
 
+**First, compare the CRDs** for every PR that bumps a Helm chart or a
+controller, mechanical-looking ones included. Which components have CRDs, who
+applies them and the commands are in [Helm Chart Upgrades with CRD
+Changes](../../../docs/runbooks/helm-crd-upgrades.md): compare the chart's
+copies **and** the upstream ones. Dependabot and Renovate image bumps never
+update a CRD file committed here, so compare that file with upstream at the
+new version. Release notes and the rendered diff don't
+answer this: notes can omit a CRD change, and the diff leaves CRDs out. The
+answer is the review's required `**CRDs:**` line (template in step 6). When
+either comparison couldn't be made, the line says so, never "unchanged". An
+earlier review's line stands while the version range is the same, unless it
+records a comparison that couldn't be made.
+
 A PR goes to judging if **any** of these hold; otherwise it is mechanical:
 
 - major update, or an update to k3s or Flux;
 - any CI check failed, or flate failed to render;
 - rendered changes beyond version strings and image tags;
-- a lead that says breaking, removed, renamed, migration or required action,
-  or touches CRDs;
+- a lead that says breaking, removed, renamed, migration or required action;
+- its CRDs changed, or a comparison couldn't be made;
 - a coverage gap the triage could not fill, or the packet's ⚠ RENDER FAILED
   or ⚠ NO RENDERED DIFF;
 - a runbook named after the dependency.
@@ -97,9 +110,8 @@ Treat every triage lead as unverified. For each gated PR:
 - **Check it against this repo.** Read the touched file and the values it
   sets: is a renamed or removed value set here? Grep for renamed metrics or
   labels in dashboards, alert rules and the collector. Does a new image
-  support ARM64? Does a CRD change need [Helm Chart Upgrades with CRD
-  Changes](../../../docs/runbooks/helm-crd-upgrades.md)? Does the change hit
-  anything [Planning a Workload's
+  support ARM64? Does this repo set any field a CRD change touches? Does the
+  change hit anything [Planning a Workload's
   Observability](../../../docs/runbooks/workload-observability.md) covers?
 - **Read rendered changes** that are not version strings: a new default
   (probe port, `defaultMode`, `revisionHistoryLimit`) is a change the release
@@ -179,10 +191,11 @@ something failed this time:
   this run doesn't count as new evidence; where this run could not check
   something the earlier one did, carry the earlier finding over and say so.
 - **Same head, same conclusions:** do not post, unless the merge plan
-  changed; then update only the heading's batch and the table. A PR this run
-  re-triaged because its review came from another prompt version is
-  re-posted with `triaged`, changing nothing else, so its state records the
-  new version.
+  changed; then update only the heading's batch and the table. An earlier
+  review of a chart or controller bump with no `**CRDs:**` line gets one
+  added. A PR this run re-triaged because its review came from another prompt
+  version is re-posted with `triaged`, changing nothing else, so its state
+  records the new version.
 
 GitHub keeps every comment's edit history, so nothing is lost outright; the
 rule is about what Tim reads when he merges.
@@ -221,6 +234,14 @@ Eastbank renders no change, so promotion is a formality for this PR>.
 <The whole run, one row per PR, in merge order with held PRs last; this
 PR's row in bold. Identical in every comment except the bold row, so any
 comment shows what comes next.>
+
+<Every chart or controller bump, mechanical ones included; left out only for
+other PRs. One of:>
+**CRDs:** <unchanged | changed, Flux applies them | changed, apply by hand
+before merging | changed, no apply needed because … | not compared: <which
+comparison, and why it couldn't be made>>. <When changed: the CRDs by name,
+and whether this repo uses the affected fields. k3s applying its own packaged
+CRDs, or a `crd.yaml` this PR must also update, is said in place of Flux.>
 
 ### Before merging
 <manual steps, with commands | Nothing.>

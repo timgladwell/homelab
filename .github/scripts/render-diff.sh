@@ -71,6 +71,10 @@ echo "A review aid; Validate's step 15 is the pass/fail check."
 # same objects reads as a render that failed (asked in the #641 review run).
 echo "Chart labels (\`helm.sh/chart\`, \`app.kubernetes.io/version\`, \`chart\`, \`checksum/\`) are stripped before diffing, so a chart bump showing only its version renders the same objects with these values. It does not prove every value is still read (#654)."
 
+# flate's --skip-kinds default, kept because a CRD's schema buries the rest of
+# the diff; a merge needs the change's impact, which the review states (#927).
+echo "**CRDs and Secrets are left out**, so this diff never shows a CRD change. [Finding what changed](https://github.com/timgladwell/homelab/blob/main/docs/runbooks/helm-crd-upgrades.md#finding-what-changed) shows how to check for one."
+
 # A Markdown code fence longer than any backtick run in $1, so the text cannot
 # end its own code block early.
 fence_for() {

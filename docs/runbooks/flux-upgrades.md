@@ -121,13 +121,11 @@ Then run `./scripts/validate-k3s.sh` and merge.
 
 ## Flux CRDs need no manual step
 
-This is the one place Flux differs from every other CRD-bearing upgrade in this repo, and it is easy to get backwards.
-
-[Helm Chart Upgrades with CRD Changes](helm-crd-upgrades.md) exists because **Helm** deliberately never updates CRDs on `helm upgrade` — Traefik and kube-prometheus-stack CRDs have to be applied by hand with `kubectl apply --server-side`.
+Traefik's and kube-prometheus-stack's CRDs have to be applied by hand, because Helm never updates CRDs that a chart keeps in its `crds/` directory ([who applies each component's CRDs](helm-crd-upgrades.md#who-applies-each-components-crds)).
 
 Flux is not in that category. Its CRDs are ordinary manifests inside `gotk-components.yaml`, reconciled by the `flux-system` Kustomization like anything else, so schema changes apply themselves — **including removals**. The v2.9.4 upgrade deleted three `v1beta2` CRD schemas with no manual step at either site.
 
-So: "new Flux version, do I need to fetch CRDs?" is always no. That question belongs to Helm charts.
+So: "new Flux version, do I need to fetch CRDs?" is always no.
 
 ## Rollout order
 

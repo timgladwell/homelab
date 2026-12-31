@@ -2,16 +2,74 @@
 
 ## Background
 
-Helm (and by extension Flux) never updates CRDs automatically on `helm upgrade`. CRDs are only installed on `helm install`. This is an intentional Helm safety boundary: CRDs are schema definitions for live cluster resources, and updating them incorrectly could corrupt data.
+CRDs live on the cluster outside the image, outlast it, and can't be rolled back by Flux. Whether a version bump updates them depends on how the component ships them:
 
-When a Helm chart ships updated CRDs (common on major and some minor version bumps), they must be applied manually **before or alongside** merging the Renovate PR that bumps the chart version.
+- **In a chart's `crds/` directory**, its own or a subchart's: Helm installs them once and never updates them. Flux does the same unless the `HelmRelease` sets `upgrade.crds`, whose default is `Skip`. New CRDs aren't added on an upgrade either.
+- **As chart templates**: they are ordinary chart objects, so every upgrade applies them. `upgrade.crds` has no effect on them.
+- **As plain manifests in this repo**: Flux applies whatever is committed.
 
-Flux's `crds: CreateReplace` option on a `HelmRelease` can automate this, but CRD updates are irreversible — Flux cannot roll them back if something goes wrong. The manual approach is retained here intentionally so that upgrades with breaking CRD changes require explicit review.
+`upgrade.crds: CreateReplace` would automate the first kind. It is left unset on the charts below that need a manual apply, so that a breaking CRD change gets an explicit review.
+
+## Who applies each component's CRDs
+
+| Component | How it ships them | Who applies a change | Upstream CRDs at a version |
+|---|---|---|---|
+| Traefik | chart `crds/` | **By hand, before merging** ([Traefik](traefik-upgrades.md)) | `https://raw.githubusercontent.com/traefik/traefik/v<APP>/docs/content/reference/dynamic-configuration/kubernetes-crd-definition-v1.yml` |
+| kube-prometheus-stack | subchart `crds/` | **By hand, before merging** ([kube-prometheus-stack](kube-prometheus-stack-upgrades.md)) | `https://github.com/prometheus-operator/prometheus-operator/releases/download/v<OPERATOR>/stripped-down-crds.yaml` |
+| Alloy (`collector`, `node-log-reader`) | subchart `crds/`: `PodLogs` only | Nobody. Installed once, never updated, and no apply is needed while nothing here creates a `PodLogs` | The chart's own copy |
+| cert-manager | chart templates (`crds.enabled: true`) | Flux, with the chart | `https://github.com/cert-manager/cert-manager/releases/download/v<APP>/cert-manager.crds.yaml` |
+| MetalLB | subchart templates | Flux, with the chart | `https://raw.githubusercontent.com/metallb/metallb/v<APP>/config/manifests/metallb-native.yaml` |
+| Flux | `gotk-components.yaml` | Flux, from the bump PR itself ([Flux Upgrades](flux-upgrades.md#flux-crds-need-no-manual-step)) | The PR's own diff |
+| system-upgrade-controller | `base/system-upgrade-controller/crd.yaml` | Flux, but only once that file is updated: Dependabot's PR moves the image alone | `https://github.com/rancher/system-upgrade-controller/releases/download/v<VERSION>/crd.yaml` |
+| Gateway API | k3s's packaged `gateway-api-crd` chart | k3s, when the node upgrades | The chart version in k3s's `manifests/gateway-api-crd.yaml` at the release's tag |
+
+Loki's chart has CRDs only in its `rollout-operator` subchart, which is off by default and not enabled here, so none are installed. The kube-state-metrics, prometheus-node-exporter and Unpoller charts ship none.
+
+## Finding what changed
+
+The render-diff comment on a PR leaves CRDs out, so a clean diff there says nothing about them. Compare two sources, because a chart can lag the application it deploys: a Traefik release can change its CRDs while the chart ships the same copies in both versions.
+
+1. **The chart's own copies**, templates included. Each hunk header names the CRD it falls in:
+
+   ```bash
+   crd_diff() {  # crd_diff <chart> <repo-url> <old> <new>
+     local d v; d=$(mktemp -d)
+     for v in "$3" "$4"; do
+       helm pull "$1" --repo "$2" --version "$v" --untar --untardir "$d/$v" || return 2
+       find "$d/$v" -name '*.yaml' -exec grep -l '^kind: CustomResourceDefinition' {} + |
+         sort | xargs cat > "$d/$v.yaml"
+     done
+     wc -l "$d/$3.yaml" "$d/$4.yaml"
+     diff -u -F '^  name: ' "$d/$3.yaml" "$d/$4.yaml"
+   }
+   crd_diff traefik https://traefik.github.io/charts <OLD> <NEW>
+   ```
+
+   The line counts show that there was something to compare. Two empty files mean the chart ships no CRDs.
+
+2. **The upstream CRDs**, at the application versions the two charts deploy (`appVersion`), from the table's last column:
+
+   ```bash
+   diff <(curl -sfL <url at OLD>) <(curl -sfL <url at NEW>)
+   ```
+
+   A URL that doesn't load compares as empty, so check that both do before reading no output as "unchanged".
+
+**For a CRD file committed here** (system-upgrade-controller), compare the file itself with upstream at the new version instead. Dependabot moves the image and never the file, so the file can already be behind, and comparing upstream's old and new versions would miss that:
+
+```bash
+diff <(curl -sfL https://github.com/rancher/system-upgrade-controller/releases/download/v<NEW>/crd.yaml) \
+     base/system-upgrade-controller/crd.yaml
+```
+
+If the schema differs, replace the file with upstream's in the bump PR, so Flux applies both together. If only descriptions differ, it can wait.
 
 ## General process
 
+For the components the table marks *by hand*. The others need steps 1 and 2 only, plus the settling time below, because a CRD change loads the cluster whoever applies it.
+
 1. **Read the chart's upgrade guide** before merging any Renovate PR for a major or minor version bump.
-2. **Identify CRD changes** — look for a migration guide, CHANGELOG entry, or `crds/` directory diff between the old and new chart version.
+2. **Identify CRD changes** as in [Finding what changed](#finding-what-changed), and read the migration guide or changelog entry for each.
 3. **Apply updated CRDs** using server-side apply (safer than client-side for CRDs):
    ```bash
    kubectl apply --server-side --force-conflicts -f <crd-url-or-file>
